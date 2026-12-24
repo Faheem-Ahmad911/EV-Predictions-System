@@ -1,0 +1,130 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python -m src.data
+    deps:
+    - path: .python-version
+      hash: md5
+      md5: ff7c1682cd8510e3e1488f5c9ab4d63a
+      size: 7
+    - path: data/raw/ev_charging_stations.csv
+      hash: md5
+      md5: 5ee5ca7671e292af3ace03eddfb8031d
+      size: 6943712
+    - path: src/data.py
+      hash: md5
+      md5: 34c3c9b42c77d44e7a2cce4c71990923
+      size: 2561
+    - path: src/utils.py
+      hash: md5
+      md5: 8518ef2047a60d96500417427f3450ec
+      size: 874
+    - path: src/validate.py
+      hash: md5
+      md5: 8d9c7fd75faa0f4aa7939172c3c1a588
+      size: 2016
+    - path: uv.lock
+      hash: md5
+      md5: b177e2ad508dd780d0d53e1f3a7779d6
+      size: 635948
+    params:
+      configs/params.yaml:
+        data:
+          raw_path: data/raw/ev_charging_stations.csv
+          processed_dir: data/processed
+          target_column: cost_per_kwh_usd
+        seed: 42
+        split:
+          test_size: 0.2
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 4ba6b6cf8a0aeb10db36b1735bd198a8.dir
+      size: 6604838
+      nfiles: 2
+  train:
+    cmd: python -m src.train
+    deps:
+    - path: .python-version
+      hash: md5
+      md5: ff7c1682cd8510e3e1488f5c9ab4d63a
+      size: 7
+    - path: data/processed/train.csv
+      hash: md5
+      md5: 3b52c35c87b63d86ad37b3d30c05c739
+      size: 5284154
+    - path: src/train.py
+      hash: md5
+      md5: 72c0969cf5b5041fbd58383253af53ca
+      size: 3567
+    - path: src/utils.py
+      hash: md5
+      md5: 8518ef2047a60d96500417427f3450ec
+      size: 874
+    - path: uv.lock
+      hash: md5
+      md5: b177e2ad508dd780d0d53e1f3a7779d6
+      size: 635948
+    params:
+      configs/params.yaml:
+        data:
+          raw_path: data/raw/ev_charging_stations.csv
+          processed_dir: data/processed
+          target_column: cost_per_kwh_usd
+        seed: 42
+        train:
+          model: random_forest
+          n_estimators: 100
+          max_depth: 10
+          model_path: models/model.joblib
+    outs:
+    - path: models/model.joblib
+      hash: md5
+      md5: cddc7c1e6ba15a634b0de6343831f7b3
+      size: 5753203
+  evaluate:
+    cmd: python -m src.evaluate
+    deps:
+    - path: .python-version
+      hash: md5
+      md5: ff7c1682cd8510e3e1488f5c9ab4d63a
+      size: 7
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 21f331a82628a16284ecb8d136583591
+      size: 1320684
+    - path: models/model.joblib
+      hash: md5
+      md5: cddc7c1e6ba15a634b0de6343831f7b3
+      size: 5753203
+    - path: src/evaluate.py
+      hash: md5
+      md5: 17ae898ddd8255c979516f67a69524c1
+      size: 2166
+    - path: src/utils.py
+      hash: md5
+      md5: 8518ef2047a60d96500417427f3450ec
+      size: 874
+    - path: uv.lock
+      hash: md5
+      md5: b177e2ad508dd780d0d53e1f3a7779d6
+      size: 635948
+    params:
+      configs/params.yaml:
+        data:
+          raw_path: data/raw/ev_charging_stations.csv
+          processed_dir: data/processed
+          target_column: cost_per_kwh_usd
+        evaluate:
+          metrics_file: metrics.json
+        seed: 42
+        train:
+          model: random_forest
+          n_estimators: 100
+          max_depth: 10
+          model_path: models/model.joblib
+    outs:
+    - path: metrics.json
+      hash: md5
+      md5: 98930dd7b8a8601ca34f1fdcbf372c9a
+      size: 198

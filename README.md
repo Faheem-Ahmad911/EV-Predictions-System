@@ -106,6 +106,37 @@ uv run python -m src.train
 uv run python -m src.evaluate
 ```
 
+### 4. Running the web app
+`app/` is a public web interface for the trained model. A FastAPI service serves a
+static frontend (plain HTML, CSS and JavaScript, with no build step and no external
+CDNs) and a small JSON API.
+
+```bash
+uv run dvc pull        # or: uv run dvc repro
+uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+Then open http://127.0.0.1:8000. The app has three sections:
+
+* **Estimate**: describe a station and get its predicted price per kWh. Similar
+  stations' real price range and a charge-cost calculator are shown alongside.
+* **Explore prices**: the price distribution, and average prices by country,
+  network, charger type, status and access.
+* **How it works**: a model card with test metrics, dataset hash and training
+  commit, plus a plain statement of the model's limitations.
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/options` | Categories known to the fitted encoder; numeric choices and defaults |
+| `POST /api/predict` | Validated station → estimate, similar-station range, comparison with the average |
+| `GET /api/insights` | Training-split price summaries used by the Explore view |
+| `GET /api/model` | metrics.json, dataset MD5 and training row count |
+
+The API rejects unknown fields and out-of-range values. Every response carries a
+strict Content-Security-Policy. Inputs are not stored. Set `EV_PARAMS` to point
+the app at another params file. `tests/test_app.py` exercises the API with a model
+trained on the synthetic CI fixture.
+
 ---
 
 ## 🌿 Git Branching Workflow

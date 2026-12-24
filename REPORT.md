@@ -57,7 +57,8 @@ reviews of the same PR do not satisfy this requirement.
 - Shared schema/range/null checks, deterministic splitting and verification tools
   are implemented. The raw CSV, model weights and OAuth credentials are not in Git.
 - The EDA notebook is paired with a percent-format script and outputs are stripped.
-  Execution against the exact shared dataset remains pending download.
+  On December 24 Moeer executed all cells against the exact shared dataset without
+  errors, then stripped outputs again.
 - CI runs lint, format, tests, hooks, schema checks and synthetic smoke training.
   [PR #3 CI](https://github.com/Faheem-Ahmad911/EV-Predictions-System/actions/runs/37097204039)
   and [PR #4 CI](https://github.com/Faheem-Ahmad911/EV-Predictions-System/actions/runs/37099230916)
@@ -74,20 +75,44 @@ reviews of the same PR do not satisfy this requirement.
 | Item | Current evidence |
 | --- | --- |
 | Shared remote | storage in .dvc/config; Google Drive |
-| Initial dataset hash | MD5 recorded in data/raw/ev_charging_stations.csv.dvc; independent local verification pending |
+| Initial dataset hash | 5ee5ca7671e292af3ace03eddfb8031d; independently pulled and verified by Moeer on December 24 (src.verify_dataset) |
 | Dataset size | 6,943,712 bytes recorded by data owner |
 | Environment | pyproject.toml + uv.lock; Python 3.14.4 |
 | Parameters | seed 42; test_size 0.2; random forest, 100 trees, max_depth 10 |
 | Pipeline source | dvc.yaml and src modules are committed |
-| Real-data lock / metrics | dvc.lock and metrics.json are absent; no results are claimed |
+| Real-data lock / metrics | Baseline dvc.lock and metrics.json committed on feat/moeer-real-baseline; outputs pushed to storage |
 | Final model and commit SHA | Pending experiments on the exact shared dataset |
 | Independent reproduction | Pending a different teammate's fresh clone, dvc pull and dvc repro |
 | Release tag and SHA | No model-v1.0 tag; no approved staging release |
 
-Moeer does not yet have the OAuth client JSON. GitHub authentication as Moeer03
-works, but it does not provide Google Drive authentication. Faheem must securely
-share the OAuth client, grant the correct Google account access and add it as a
-test user if needed. Personal tokens and .dvc/config.local must not be shared.
+Moeer authenticated with his own Google account through a Desktop-type OAuth
+client in the team's Cloud project. A Web-type client failed with
+redirect_uri_mismatch because DVC returns to http://localhost:8090/. No token or
+.dvc/config.local was shared or committed.
+
+## Real-data baseline
+
+Run by Moeer on December 24, 2026 with `uv run dvc repro` at dev commit
+`2a9a71c1e19dd242ef48fe8aaa17d5107def14cc`. The configuration is seed 42,
+test_size 0.2, and a random forest with 100 trees and max_depth 10.
+There are 40,000 training and 10,000 test rows.
+
+| Metric | Baseline | Predict training mean |
+| --- | --- | --- |
+| RMSE | 0.1447 | 0.1445 |
+| MAE | 0.1252 | - |
+| R2 | -0.0026 | 0 |
+
+The baseline does not beat a constant prediction. The target is spread from 0.10
+to 0.60 USD/kWh (mean 0.350, std 0.145) with no detectable relationship to the
+features. Every numeric Pearson correlation is between -0.011 and 0. Category
+mean differences are at most 0.013 USD/kWh (country) and 0.005 (network). City
+names resemble generated placeholder data. The dataset is very likely synthetic,
+with a target independent of its features. Hyperparameter experiments are
+therefore expected to stay near R2 = 0. The team must decide whether to keep
+this dataset and report the finding, or replace it through a reviewed data-update
+PR. The pipeline does not use the `city`, `connector_types` and `is_24_7`
+columns.
 
 ## Experiments and required evidence
 

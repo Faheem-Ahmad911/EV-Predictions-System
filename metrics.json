@@ -1,0 +1,10 @@
+{
+  "commit_sha": "2a9a71c1e19dd242ef48fe8aaa17d5107def14cc",
+  "rmse": 0.1447,
+  "mae": 0.1252,
+  "r2": -0.0026,
+  "n_test_samples": 10000,
+  "n_estimators": 100,
+  "max_depth": 10,
+  "seed": 42
+}

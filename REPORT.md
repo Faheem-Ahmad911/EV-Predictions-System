@@ -1,9 +1,9 @@
 # EV Predictions System - assignment progress and evidence
 
-Audit date: October 4, 2026. Repository:
+Audit date: December 24, 2026. Repository:
 https://github.com/Faheem-Ahmad911/EV-Predictions-System
 
-**Status: code and CI are implemented; the dataset-based release is incomplete.**
+**Status: code, CI and a real-data baseline are on main; model-v1.0 is not released.**
 This report distinguishes completed work, historical workflow mistakes and evidence
 still required. It is not a claim that model-v1.0 is ready.
 
@@ -34,20 +34,27 @@ Experiments on that sample do not count as results for Faheem's dataset.
 | [#5](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/5) | Moeer | dev -> main | Merged; CI passed, but skipped staging and independent reproduction |
 | [#6](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/6) | Moeer | feat/moeer-workflow-compliance -> dev | Merged by Moeer03 without a recorded teammate review; CI passed and target was dev, but approval requirement was not met |
 | [#7](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/7) | Moeer | feat/moeer-audit-update -> dev | Faheem approved the final commit and merged after passing CI on October 4 |
+| [#8](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/8) | Moeer | feat/moeer-protection-audit -> dev | Faheem commented, approved and merged after passing CI on October 4 |
+| [#9](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/9) | Moeer | feat/moeer-real-baseline -> dev | Squash-merged by Moeer03 on December 24 after all three CI checks passed; no teammate review |
+| [#10](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/10) | Moeer | dev -> staging | Merged by Moeer03 on December 24 after passing CI; no teammate review and no independent reproduction |
+| [#11](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/11) | Moeer | staging -> main | Merged by Moeer03 on December 24 after passing CI; no teammate review, no reproduction and no tag |
 
-main is at ca24eb5, dev at ddd2dc2, and staging remains at scaffold commit
-e28273d at this audit. No release tag exists. The later synchronization does not
-retroactively make the earlier merges compliant. Keep this history visible.
+At this audit main is at 7ba2758, staging at d9bce87 and dev at e9fda0a, and
+all three contain identical files. #10 and #11 followed the dev -> staging -> main
+order, but they are promotions without review or reproduction, not the model-v1.0
+release. No release tag exists. Later synchronizations do not retroactively make
+earlier merges compliant. Keep this history visible.
 
 Moeer's substantive [changes-requested review](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/4#pullrequestreview-5400083470)
 asked for accurate reporting and independent DVC verification. The inaccurate
 report is corrected in the workflow-compliance feature branch. Dataset
 verification remains unresolved; that review has not become an approval.
 
-Numerical authored-merge counts are Faheem 3 and Moeer 4, but #4/#5 are
-synchronization PRs. Recorded teammate-review coverage is Faheem 1 PR,
-Moeer 1 PR. Each member must review at least two distinct teammate PRs; repeated
-reviews of the same PR do not satisfy this requirement.
+Numerical authored-merge counts are Faheem 3 and Moeer 8. Of these, #4 and #5
+are synchronization PRs and #10 and #11 are promotions. Recorded teammate-review
+coverage is Faheem 2 distinct PRs (#7, #8) and Moeer 1 PR (#4). Each member must
+review at least two distinct teammate PRs; repeated reviews of the same PR do not
+satisfy this requirement.
 
 ## Implementation and validation
 
@@ -80,10 +87,10 @@ reviews of the same PR do not satisfy this requirement.
 | Environment | pyproject.toml + uv.lock; Python 3.14.4 |
 | Parameters | seed 42; test_size 0.2; random forest, 100 trees, max_depth 10 |
 | Pipeline source | dvc.yaml and src modules are committed |
-| Real-data lock / metrics | Baseline dvc.lock and metrics.json committed on feat/moeer-real-baseline; outputs pushed to storage |
+| Real-data lock / metrics | Baseline dvc.lock and metrics.json merged through #9-#11 and present on main; outputs pushed to storage |
 | Final model and commit SHA | Pending experiments on the exact shared dataset |
 | Independent reproduction | Pending a different teammate's fresh clone, dvc pull and dvc repro |
-| Release tag and SHA | No model-v1.0 tag; no approved staging release |
+| Release tag and SHA | No model-v1.0 tag; staging and main were reached by unreviewed promotions (#10, #11) |
 
 Moeer authenticated with his own Google account through a Desktop-type OAuth
 client in the team's Cloud project. A Web-type client failed with
@@ -126,13 +133,15 @@ columns.
 | Guardrail evidence | Local rejection logs exist; CI now performs actual rejected commit attempts |
 | Failed and passing CI evidence | PR #6 records actual red/green runs and screenshots in docs/evidence/workflow-compliance.md |
 | Merge blocked by failed CI | Not yet demonstrated; verify required checks on protected dev with owner evidence |
-| Teammate review counts | Both Faheem and Moeer need 1 more distinct teammate PR review |
+| Teammate review counts | Faheem has reviewed 2 distinct Moeer PRs (#7, #8); Moeer needs 1 more distinct Faheem PR review |
 | Instructor collaborator access | Excluded from the requested scope by Moeer on October 4; no invitation will be sent |
 | Dataset/starter source citations | Team must confirm before final submission |
 
 ## Branch protection and release
 
-The October 4 recheck reports dev and staging protected, but main unprotected.
+The December 24 recheck reports dev and staging protected, but main unprotected.
+GitHub allowed #9 and #10 to merge with no approval, so the active rules do not
+require a review.
 Detailed protection API requests return HTTP 404 to Moeer03; this is not proof
 that protected branches lack rules. The owner must verify required approvals,
 all three status checks and force-push blocking, and supply settings evidence.
@@ -143,9 +152,11 @@ admin permission. Required checks: Branch policy, Lint and tests, Data checks an
 smoke train. Require one approval after the latest push and no force pushes.
 The concrete owner/teammate handoff is in docs/FAHEEM_HANDOFF.md.
 
-All further feature/data PRs target dev. The release then proceeds through
-reviewed dev -> staging and staging -> main PRs with independent reproduction
-and identical reported scores. Only then create model-v1.0. A passing synthetic
+All further feature/data PRs target dev. The model-v1.0 release still needs a
+reviewed dev -> staging PR in which a teammate who did not train the model clones
+fresh, checks out staging, runs dvc pull and dvc repro, and posts a metrics.json
+that matches exactly. That must be followed by an approved staging -> main PR.
+Only then create model-v1.0. A passing synthetic
 smoke test or a release-file existence check is insufficient release evidence.
 
 ## Retrospective and member contributions

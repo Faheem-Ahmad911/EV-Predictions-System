@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EV Charging Cost Estimator</title>
+  <meta name="description" content="Estimate the price per kWh at an EV charging station and explore typical charging prices by country, network and charger type.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="EV Charging Cost Estimator home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/><path d="M18 5 9 18h6l-2 9 9-13h-6z"/></svg>
+        <span class="brand-text">
+          <span class="brand-name">ChargeEstimate</span>
+          <span class="brand-tag">EV charging cost estimator</span>
+        </span>
+      </a>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab" role="tab" id="tab-estimate" aria-controls="panel-estimate" aria-selected="true">Estimate</button>
+        <button class="tab" role="tab" id="tab-explore" aria-controls="panel-explore" aria-selected="false" tabindex="-1">Explore prices</button>
+        <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1">How it works</button>
+      </nav>
+      <button class="icon-button theme-toggle" type="button" aria-label="Switch colour theme" title="Switch colour theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2-2.1 2.1m-10 10-2.1 2.1"/><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="banner" id="error-banner" role="alert" hidden>
+    <div class="container banner-inner">
+      <span id="error-text">Something went wrong.</span>
+      <button class="button button-small" type="button" id="retry">Try again</button>
+    </div>
+  </div>
+
+  <main id="main" class="container">
+    <!-- ESTIMATE -->
+    <section class="panel" id="panel-estimate" role="tabpanel" aria-labelledby="tab-estimate">
+      <div class="intro">
+        <h1>What will charging cost?</h1>
+        <p>Describe a charging station and get a typical price per kWh, plus what a full charge could cost you.</p>
+      </div>
+
+      <div class="estimate-layout">
+        <form class="card form-card" id="station-form" novalidate>
+          <fieldset class="group">
+            <legend><span class="step">1</span> Location &amp; network</legend>
+            <div class="field-row">
+              <div class="field">
+                <label for="country">Country</label>
+                <select id="country" name="country" class="select" required></select>
+              </div>
+              <div class="field">
+                <label for="network">Charging network</label>
+                <select id="network" name="network" class="select" required></select>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="step">2</span> Charger</legend>
+            <div class="field">
+              <span class="label" id="power_level-label">Charger type</span>
+              <div class="choice-grid" id="power_level" role="radiogroup" aria-labelledby="power_level-label"></div>
+            </div>
+            <div class="field">
+              <span class="label" id="max_power_kw-label">Maximum power</span>
+              <div class="chips" id="max_power_kw" role="radiogroup" aria-labelledby="max_power_kw-label"></div>
+            </div>
+            <div class="field">
+              <label for="connectors_available">Connectors at the station</label>
+              <div class="stepper">
+                <button type="button" class="stepper-btn" data-step="-1" aria-label="Fewer connectors">&minus;</button>
+                <input id="connectors_available" name="connectors_available" type="number" inputmode="numeric" min="1" max="100" step="1" required>
+                <button type="button" class="stepper-btn" data-step="1" aria-label="More connectors">+</button>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend><span class="step">3</span> Station details</legend>
+            <div class="field">
+              <span class="label" id="accessibility-label">Who can use it</span>
+              <div class="segmented" id="accessibility" role="radiogroup" aria-labelledby="accessibility-label"></div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status" class="select" required></select>
+              </div>
+              <div class="field">
+                <label for="install_year">Year installed</label>
+                <select id="install_year" name="install_year" class="select" required></select>
+              </div>
+            </div>
+            <details class="advanced">
+              <summary>Advanced: exact coordinates</summary>
+              <p class="hint">Optional. Leave the defaults if you don't know them.</p>
+              <div class="field-row">
+                <div class="field">
+                  <label for="latitude">Latitude</label>
+                  <input class="input" id="latitude" name="latitude" type="number" inputmode="decimal" min="-90" max="90" step="any" required>
+                </div>
+                <div class="field">
+                  <label for="longitude">Longitude</label>
+                  <input class="input" id="longitude" name="longitude" type="number" inputmode="decimal" min="-180" max="180" step="any" required>
+                </div>
+              </div>
+            </details>
+          </fieldset>
+
+          <div class="form-actions">
+            <button class="button" type="submit">Update estimate</button>
+            <button class="button button-ghost" type="reset">Reset</button>
+          </div>
+        </form>
+
+        <aside class="result-column" aria-label="Estimate">
+          <div class="card result-card" id="result" aria-live="polite" aria-busy="true">
+            <p class="eyebrow">Estimated price</p>
+            <p class="price"><span id="price">–</span><span class="unit">/ kWh</span></p>
+            <p class="range" id="range">Loading the model…</p>
+            <p class="delta" id="delta"></p>
+
+            <div class="scale" aria-hidden="true">
+              <div class="scale-track">
+                <div class="scale-band" id="scale-band"></div>
+                <div class="scale-mark scale-avg" id="scale-avg"></div>
+                <div class="scale-mark scale-you" id="scale-you"></div>
+              </div>
+              <div class="scale-labels"><span id="scale-min"></span><span id="scale-max"></span></div>
+            </div>
+            <ul class="legend">
+              <li><span class="swatch swatch-you"></span>This estimate</li>
+              <li><span class="swatch swatch-avg"></span>Average of all stations</li>
+              <li><span class="swatch swatch-band"></span><span id="band-label">Typical range for similar stations</span></li>
+            </ul>
+          </div>
+
+          <div class="card calc-card">
+            <h2 class="card-title">Cost of a charge</h2>
+            <label for="energy" class="label">Energy to add: <strong><output id="energy-out" for="energy">40</output> kWh</strong></label>
+            <input id="energy" type="range" min="5" max="120" step="1" value="40">
+            <div class="presets" role="group" aria-label="Typical charges">
+              <button type="button" class="chip" data-energy="15">City top-up · 15 kWh</button>
+              <button type="button" class="chip" data-energy="40">Half charge · 40 kWh</button>
+              <button type="button" class="chip" data-energy="75">Full charge · 75 kWh</button>
+            </div>
+            <p class="total"><span id="total">–</span><span class="total-note" id="total-note"></span></p>
+          </div>
+
+          <div class="card notice" id="reliability">
+            <h2 class="card-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg> How reliable is this?</h2>
+            <p id="reliability-text">Checking the model's test results…</p>
+          </div>
+        </aside>
+      </div>
+
+      <div class="mobile-bar" id="mobile-bar" aria-hidden="true">
+        <span>Estimate</span>
+        <strong id="mobile-price">–</strong>
+        <a href="#result" class="button button-small" tabindex="-1">View</a>
+      </div>
+    </section>
+
+    <!-- EXPLORE -->
+    <section class="panel" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore" hidden>
+      <div class="intro">
+        <h1>Explore charging prices</h1>
+        <p>Price per kWh across the <span id="explore-rows">–</span> stations the model learned from.</p>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="explore-layout">
+        <div class="card">
+          <h2 class="card-title">How prices are spread</h2>
+          <p class="hint">Number of stations in each 5-cent price band.</p>
+          <div class="histogram" id="histogram" role="img"></div>
+          <div class="histogram-axis" id="histogram-axis" aria-hidden="true"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Average price by</h2>
+            <div class="segmented segmented-small" id="group-by" role="radiogroup" aria-label="Group stations by"></div>
+          </div>
+          <p class="hint">The dashed line marks the overall average.</p>
+          <ol class="bars" id="bars"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <div class="intro">
+        <h1>How it works</h1>
+        <p>A plain-language look at the model behind the estimate, and what it can and can't tell you.</p>
+      </div>
+
+      <div class="about-layout">
+        <div class="card prose">
+          <h2 class="card-title">From station details to a price</h2>
+          <ol class="steps">
+            <li><strong>You describe a station.</strong> Country, network, charger type and power, number of connectors, status, access and year installed.</li>
+            <li><strong>The model compares it with known stations.</strong> A random forest of decision trees, trained on <span id="about-rows">–</span> charging stations, each with a recorded price.</li>
+            <li><strong>You get a typical price.</strong> The estimate is the average answer of all trees. The range shows what the middle half of similar stations (same country and charger type) actually charge.</li>
+          </ol>
+
+          <h2 class="card-title">Limitations</h2>
+          <ul class="checklist">
+            <li>Prices are in US dollars per kWh and come from a published practice dataset. They are not live tariffs from any network.</li>
+            <li id="about-skill">Checking the model's accuracy…</li>
+            <li>Real prices also depend on time of day, membership plans, parking and idle fees. None of these are included.</li>
+            <li>Nothing you enter is stored. The estimate is calculated and returned straight away.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Model card</h2>
+          <dl class="facts" id="facts"></dl>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Estimates are for guidance only and are not a price quote.</p>
+      <p><a href="https://github.com/Faheem-Ahmad911/EV-Predictions-System" rel="noopener">Source code</a></p>
+    </div>
+  </footer>
+</body>
+</html>

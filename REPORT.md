@@ -38,6 +38,7 @@ Experiments on that sample do not count as results for Faheem's dataset.
 | [#9](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/9) | Moeer | feat/moeer-real-baseline -> dev | Squash-merged by Moeer03 on December 24 after all three CI checks passed; no teammate review |
 | [#10](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/10) | Moeer | dev -> staging | Merged by Moeer03 on December 24 after passing CI; no teammate review and no independent reproduction |
 | [#11](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/11) | Moeer | staging -> main | Merged by Moeer03 on December 24 after passing CI; no teammate review, no reproduction and no tag |
+| [#12](https://github.com/Faheem-Ahmad911/EV-Predictions-System/pull/12) | Moeer | dev -> main | Opened from Moeer03 with an empty template; GitHub marked it merged when #11 brought the same commits into main. It added no commit, but its route skipped staging |
 
 At this audit main is at 7ba2758, staging at d9bce87 and dev at e9fda0a, and
 all three contain identical files. #10 and #11 followed the dev -> staging -> main
@@ -50,8 +51,8 @@ asked for accurate reporting and independent DVC verification. The inaccurate
 report is corrected in the workflow-compliance feature branch. Dataset
 verification remains unresolved; that review has not become an approval.
 
-Numerical authored-merge counts are Faheem 3 and Moeer 8. Of these, #4 and #5
-are synchronization PRs and #10 and #11 are promotions. Recorded teammate-review
+Numerical authored-merge counts are Faheem 3 and Moeer 9. Of these, #4 and #5
+are synchronization PRs, #10 and #11 are promotions and #12 added no commit. Recorded teammate-review
 coverage is Faheem 2 distinct PRs (#7, #8) and Moeer 1 PR (#4). Each member must
 review at least two distinct teammate PRs; repeated reviews of the same PR do not
 satisfy this requirement.

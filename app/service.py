@@ -19,6 +19,22 @@ HISTOGRAM_STEP = 0.1
 COMMON_POWER_VALUES = 8
 TOP_OPERATORS = 15
 SIMILAR_MIN_ROWS = 10
+TYPICAL_MIN_ROWS = 3
+TYPICAL_FIELDS = [
+    "usage_type",
+    "status",
+    "max_power_kw",
+    "number_of_points",
+    "year_listed",
+]
+
+
+def _single_threaded(pipeline: Any) -> Any:
+    """Predict one charger at a time without thread start-up overhead."""
+    estimator = pipeline.steps[-1][1]
+    if hasattr(estimator, "n_jobs"):
+        estimator.n_jobs = 1
+    return pipeline
 
 
 def _resolve(path: str) -> Path:
@@ -88,7 +104,7 @@ class CostService:
             outs = yaml.safe_load(POINTER.read_text(encoding="utf-8"))["outs"]
             dataset_md5 = outs[0]["md5"]
         return cls(
-            pipeline=joblib.load(model_path),
+            pipeline=_single_threaded(joblib.load(model_path)),
             target=target,
             data=data,
             metrics=metrics,
@@ -113,6 +129,36 @@ class CostService:
         same = rows[rows["source_currency"] == code]
         per_usd = (same["source_price"] / same[self.target]).median()
         return {"code": str(code), "per_usd": _round(per_usd, 6)}
+
+    def _typical(self) -> dict[str, dict[str, dict[str, Any]]]:
+        """Most common details of each operator's chargers, by country and current.
+
+        The form uses these so that picking an operator describes a charger
+        that operator actually runs, instead of mixing in global defaults.
+        Shape: {country: {operator: {"AC": {...}, "DC": {...}, "count": {...}}}}.
+        Combinations with fewer than TYPICAL_MIN_ROWS chargers are left out.
+        """
+        data = self.data.copy()
+        data["operator"] = data["operator"].fillna("Unknown")
+        typical: dict[str, dict[str, dict[str, Any]]] = {}
+        for (country, operator, current), rows in data.groupby(
+            ["country", "operator", "current"]
+        ):
+            if len(rows) < TYPICAL_MIN_ROWS:
+                continue
+            values = {}
+            for column in TYPICAL_FIELDS:
+                mode = rows[column].dropna().mode()
+                if mode.empty:
+                    continue
+                value = mode.iloc[0]
+                values[column] = _round(value, 2) if column in NUMERIC else str(value)
+            entry = typical.setdefault(str(country), {}).setdefault(
+                str(operator), {"count": {}}
+            )
+            entry[str(current)] = values
+            entry["count"][str(current)] = len(rows)
+        return typical
 
     def _build_options(self) -> dict[str, Any]:
         numeric = {}
@@ -146,6 +192,7 @@ class CostService:
         return {
             "categorical": categorical,
             "categorical_defaults": defaults,
+            "typical": self._typical(),
             "countries": countries,
             "operators_by_country": {
                 name: info["operators"] for name, info in countries.items()

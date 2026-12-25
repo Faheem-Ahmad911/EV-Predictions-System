@@ -98,7 +98,7 @@ client in the team's Cloud project. A Web-type client failed with
 redirect_uri_mismatch because DVC returns to http://localhost:8090/. No token or
 .dvc/config.local was shared or committed.
 
-## Real-data baseline
+## Real-data baseline (original dataset)
 
 Run by Moeer on December 24, 2026 with `uv run dvc repro` at dev commit
 `2a9a71c1e19dd242ef48fe8aaa17d5107def14cc`. The configuration is seed 42,
@@ -121,6 +121,40 @@ therefore expected to stay near R2 = 0. The team must decide whether to keep
 this dataset and report the finding, or replace it through a reviewed data-update
 PR. The pipeline does not use the `city`, `connector_types` and `is_24_7`
 columns.
+
+## Dataset replacement: Open Charge Map tariffs
+
+Because the original target carried no signal, Moeer replaced the dataset on
+December 25, 2026 through the data-update branch `data/ocm-real-prices`, at the
+same DVC path and remote. This is a team decision and needs Faheem's review as
+data owner. The instructor should be told about the change.
+
+- Source: the Open Charge Map export (github.com/openchargemap/ocm-export,
+  April 2026), 154,722 chargers in 19 countries. 23,904 of these are CC BY 4.0
+  records with a parseable per-kWh price between 0.05 and 1.50 USD. Credit:
+  Open Charge Map contributors.
+- Build: `scripts/build_ocm_dataset.py`, with parser tests in
+  `tests/test_build_dataset.py`. Prices are converted to USD at ECB reference
+  rates of 2026-12-24.
+- Pointer: MD5 `38c576c2ab39d81d9129258c8579f007`, 3,840,977 bytes, pushed to
+  the Drive remote before the Git push.
+- Limits: these are listed tariffs, not live prices. Where several prices are
+  listed, the first per-kWh one is used. Spain (12,339 rows) and the United
+  Kingdom (8,051) dominate. Many operators list one tariff at all their sites,
+  which makes prices easy to predict.
+
+`uv run dvc repro` at commit `16fc5bc` (seed 42, test_size 0.2, random forest,
+100 trees, max_depth 10) gives 19,106 training and 4,777 test rows:
+
+| Metric | Baseline | Predict training mean |
+| --- | --- | --- |
+| RMSE | 0.0833 | 0.229 |
+| MAE | 0.0474 | - |
+| R2 | 0.8678 | 0 |
+
+Five-fold cross-validation on the full set gave R2 0.884 for a deeper random
+forest and 0.873 for gradient boosting (0.87 without coordinates). That leaves
+room for the required experiments.
 
 ## Experiments and required evidence
 

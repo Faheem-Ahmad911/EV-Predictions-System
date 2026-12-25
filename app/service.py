@@ -11,18 +11,14 @@ import pandas as pd
 import yaml
 
 from src.utils import load_params
+from src.validate import CATEGORICAL, NUMERIC
 
 ROOT = Path(__file__).resolve().parents[1]
 POINTER = ROOT / "data/raw/ev_charging_stations.csv.dvc"
-CATEGORICAL = ["country", "network", "power_level", "status", "accessibility"]
-NUMERIC = [
-    "latitude",
-    "longitude",
-    "connectors_available",
-    "max_power_kw",
-    "install_year",
-]
-HISTOGRAM_STEP = 0.05
+HISTOGRAM_STEP = 0.1
+COMMON_POWER_VALUES = 8
+TOP_OPERATORS = 15
+SIMILAR_MIN_ROWS = 10
 
 
 def _resolve(path: str) -> Path:
@@ -80,18 +76,17 @@ class CostService:
             if metrics_path.is_file()
             else {}
         )
-        test_path = train_path.with_name("test.csv")
         target = params["data"]["target_column"]
         data = pd.read_csv(train_path)
+        test_path = train_path.with_name("test.csv")
         if test_path.is_file():
             test = pd.read_csv(test_path)
             mean_rmse = np.sqrt(((test[target] - data[target].mean()) ** 2).mean())
             metrics["mean_baseline_rmse"] = _round(mean_rmse)
         dataset_md5 = None
         if POINTER.is_file():
-            dataset_md5 = yaml.safe_load(POINTER.read_text(encoding="utf-8"))["outs"][
-                0
-            ]["md5"]
+            outs = yaml.safe_load(POINTER.read_text(encoding="utf-8"))["outs"]
+            dataset_md5 = outs[0]["md5"]
         return cls(
             pipeline=joblib.load(model_path),
             target=target,
@@ -110,32 +105,68 @@ class CostService:
             for column, values in zip(columns, encoder.categories_)
         }
 
+    def _local_currency(self, rows: pd.DataFrame) -> dict[str, Any] | None:
+        """Currency most chargers in a country list prices in, with its rate."""
+        if "source_currency" not in rows or rows["source_currency"].isna().all():
+            return None
+        code = rows["source_currency"].mode().iloc[0]
+        same = rows[rows["source_currency"] == code]
+        per_usd = (same["source_price"] / same[self.target]).median()
+        return {"code": str(code), "per_usd": _round(per_usd, 6)}
+
     def _build_options(self) -> dict[str, Any]:
         numeric = {}
         for column in NUMERIC:
             values = self.data[column].dropna()
-            unique = sorted(values.unique().tolist())
+            common = values.value_counts().head(COMMON_POWER_VALUES).index
             numeric[column] = {
                 "min": _round(values.min(), 6),
                 "max": _round(values.max(), 6),
                 "default": _round(values.median(), 6),
-                "choices": unique if len(unique) <= 30 else None,
+                "common": sorted(float(v) for v in common)
+                if column == "max_power_kw"
+                else None,
             }
         categorical = self._categories()
         defaults = {
             column: str(self.data[column].mode().iloc[0]) for column in CATEGORICAL
         }
+        countries = {}
+        for country, rows in self.data.groupby("country"):
+            operators = rows["operator"].fillna("Unknown").value_counts()
+            countries[str(country)] = {
+                "operators": [
+                    name for name in operators.index if name in categorical["operator"]
+                ],
+                "latitude": _round(rows["latitude"].median(), 4),
+                "longitude": _round(rows["longitude"].median(), 4),
+                "currency": self._local_currency(rows),
+                "count": len(rows),
+            }
         return {
             "categorical": categorical,
             "categorical_defaults": defaults,
+            "countries": countries,
+            "operators_by_country": {
+                name: info["operators"] for name, info in countries.items()
+            },
             "numeric": numeric,
         }
 
-    def _grouped(self, column: str) -> list[dict[str, Any]]:
-        grouped = self.data.groupby(column)[self.target].agg(["mean", "count"])
+    def _grouped(self, column: str, limit: int | None = None) -> list[dict[str, Any]]:
+        grouped = self.data.groupby(column)[self.target].agg(
+            ["median", "mean", "count"]
+        )
+        if limit:
+            grouped = grouped.sort_values("count", ascending=False).head(limit)
         return [
-            {"name": str(name), "mean": _round(row["mean"]), "count": int(row["count"])}
-            for name, row in grouped.sort_values("mean", ascending=False).iterrows()
+            {
+                "name": str(name),
+                "median": _round(row["median"]),
+                "mean": _round(row["mean"]),
+                "count": int(row["count"]),
+            }
+            for name, row in grouped.sort_values("median", ascending=False).iterrows()
         ]
 
     def _build_insights(self) -> dict[str, Any]:
@@ -144,6 +175,8 @@ class CostService:
         high = np.ceil(target.max() / HISTOGRAM_STEP) * HISTOGRAM_STEP
         edges = np.round(np.arange(low, high + HISTOGRAM_STEP / 2, HISTOGRAM_STEP), 4)
         counts, edges = np.histogram(target, bins=edges)
+        by = {column: self._grouped(column) for column in CATEGORICAL}
+        by["operator"] = self._grouped("operator", TOP_OPERATORS)
         return {
             "rows": len(self.data),
             "overall": _summary(target),
@@ -151,7 +184,7 @@ class CostService:
                 {"start": _round(start), "end": _round(end), "count": int(count)}
                 for start, end, count in zip(edges[:-1], edges[1:], counts)
             ],
-            "by": {column: self._grouped(column) for column in CATEGORICAL},
+            "by": by,
         }
 
     def validate(self, station: dict[str, Any]) -> list[str]:
@@ -164,26 +197,45 @@ class CostService:
                 )
         return problems
 
+    def _similar(self, station: dict[str, Any]) -> tuple[pd.Series, str]:
+        """Real prices of comparable chargers, widening the match if needed."""
+        data = self.data
+        same_country = data["country"] == station["country"]
+        candidates = [
+            (
+                same_country
+                & (data["operator"] == station["operator"])
+                & (data["current"] == station["current"]),
+                "operator_current",
+            ),
+            (same_country & (data["current"] == station["current"]), "country_current"),
+            (same_country, "country"),
+        ]
+        for mask, scope in candidates:
+            rows = data.loc[mask, self.target]
+            if len(rows) >= SIMILAR_MIN_ROWS:
+                return rows, scope
+        return data[self.target], "all"
+
     def predict(self, station: dict[str, Any]) -> dict[str, Any]:
         frame = pd.DataFrame([{col: station[col] for col in CATEGORICAL + NUMERIC}])
         estimate = float(self.pipeline.predict(frame)[0])
-        features = self.pipeline[:-1].transform(frame)
-        forest = self.pipeline.named_steps["regressor"]
-        per_tree = np.array([tree.predict(features)[0] for tree in forest.estimators_])
-        similar = self.data[
-            (self.data["country"] == station["country"])
-            & (self.data["power_level"] == station["power_level"])
-        ][self.target]
+        similar, scope = self._similar(station)
         overall = self.insights["overall"]
+        currency = self.options["countries"].get(station["country"], {}).get("currency")
         return {
             "estimate": _round(estimate),
-            "model_range": {
-                "low": _round(np.percentile(per_tree, 10)),
-                "high": _round(np.percentile(per_tree, 90)),
-            },
-            "similar_stations": _summary(similar) if len(similar) else None,
+            "similar_stations": {**_summary(similar), "scope": scope},
             "overall": overall,
-            "difference_from_average": _round(estimate - overall["mean"]),
+            "difference_from_median": _round(estimate - overall["median"]),
+            "local": (
+                {
+                    "code": currency["code"],
+                    "estimate": _round(estimate * currency["per_usd"]),
+                }
+                if currency and currency["code"] != "USD"
+                else None
+            ),
         }
 
     def model_card(self) -> dict[str, Any]:
@@ -191,6 +243,8 @@ class CostService:
             "metrics": self.metrics,
             "dataset_md5": self.dataset_md5,
             "training_rows": len(self.data),
+            "countries": int(self.data["country"].nunique()),
+            "operators": int(self.data["operator"].nunique()),
             "features": CATEGORICAL + NUMERIC,
             "target": self.target,
         }

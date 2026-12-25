@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EV Charging Cost Estimator</title>
-  <meta name="description" content="Estimate the price per kWh at an EV charging station and explore typical charging prices by country, network and charger type.">
+  <meta name="description" content="Estimate the price per kWh at a public EV charger from real listed tariffs in 19 countries, and explore prices by country, operator and charger type.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
@@ -45,21 +45,22 @@
     <section class="panel" id="panel-estimate" role="tabpanel" aria-labelledby="tab-estimate">
       <div class="intro">
         <h1>What will charging cost?</h1>
-        <p>Describe a charging station and get a typical price per kWh, plus what a full charge could cost you.</p>
+        <p>Describe a public charger and get its likely price per kWh, based on real listed tariffs from <span id="intro-countries">19</span> countries.</p>
       </div>
 
       <div class="estimate-layout">
         <form class="card form-card" id="station-form" novalidate>
           <fieldset class="group">
-            <legend><span class="step">1</span> Location &amp; network</legend>
+            <legend><span class="step">1</span> Where &amp; who runs it</legend>
             <div class="field-row">
               <div class="field">
                 <label for="country">Country</label>
                 <select id="country" name="country" class="select" required></select>
               </div>
               <div class="field">
-                <label for="network">Charging network</label>
-                <select id="network" name="network" class="select" required></select>
+                <label for="operator">Operator</label>
+                <select id="operator" name="operator" class="select" required></select>
+                <span class="hint-inline" id="operator-hint"></span>
               </div>
             </div>
           </fieldset>
@@ -67,28 +68,28 @@
           <fieldset class="group">
             <legend><span class="step">2</span> Charger</legend>
             <div class="field">
-              <span class="label" id="power_level-label">Charger type</span>
-              <div class="choice-grid" id="power_level" role="radiogroup" aria-labelledby="power_level-label"></div>
+              <span class="label" id="current-label">Charging speed</span>
+              <div class="choice-grid" id="current" role="radiogroup" aria-labelledby="current-label"></div>
             </div>
             <div class="field">
               <span class="label" id="max_power_kw-label">Maximum power</span>
               <div class="chips" id="max_power_kw" role="radiogroup" aria-labelledby="max_power_kw-label"></div>
             </div>
             <div class="field">
-              <label for="connectors_available">Connectors at the station</label>
+              <label for="number_of_points">Charge points at the site</label>
               <div class="stepper">
-                <button type="button" class="stepper-btn" data-step="-1" aria-label="Fewer connectors">&minus;</button>
-                <input id="connectors_available" name="connectors_available" type="number" inputmode="numeric" min="1" max="100" step="1" required>
-                <button type="button" class="stepper-btn" data-step="1" aria-label="More connectors">+</button>
+                <button type="button" class="stepper-btn" data-step="-1" aria-label="Fewer charge points">&minus;</button>
+                <input id="number_of_points" name="number_of_points" type="number" inputmode="numeric" min="1" max="500" step="1" required>
+                <button type="button" class="stepper-btn" data-step="1" aria-label="More charge points">+</button>
               </div>
             </div>
           </fieldset>
 
           <fieldset class="group">
-            <legend><span class="step">3</span> Station details</legend>
+            <legend><span class="step">3</span> Access &amp; details</legend>
             <div class="field">
-              <span class="label" id="accessibility-label">Who can use it</span>
-              <div class="segmented" id="accessibility" role="radiogroup" aria-labelledby="accessibility-label"></div>
+              <label for="usage_type">Who can use it</label>
+              <select id="usage_type" name="usage_type" class="select" required></select>
             </div>
             <div class="field-row">
               <div class="field">
@@ -96,13 +97,13 @@
                 <select id="status" name="status" class="select" required></select>
               </div>
               <div class="field">
-                <label for="install_year">Year installed</label>
-                <select id="install_year" name="install_year" class="select" required></select>
+                <label for="year_listed">Year listed</label>
+                <select id="year_listed" name="year_listed" class="select" required></select>
               </div>
             </div>
             <details class="advanced">
               <summary>Advanced: exact coordinates</summary>
-              <p class="hint">Optional. Leave the defaults if you don't know them.</p>
+              <p class="hint">Optional. These default to the middle of the chosen country.</p>
               <div class="field-row">
                 <div class="field">
                   <label for="latitude">Latitude</label>
@@ -126,6 +127,7 @@
           <div class="card result-card" id="result" aria-live="polite" aria-busy="true">
             <p class="eyebrow">Estimated price</p>
             <p class="price"><span id="price">–</span><span class="unit">/ kWh</span></p>
+            <p class="local" id="local"></p>
             <p class="range" id="range">Loading the model…</p>
             <p class="delta" id="delta"></p>
 
@@ -139,8 +141,8 @@
             </div>
             <ul class="legend">
               <li><span class="swatch swatch-you"></span>This estimate</li>
-              <li><span class="swatch swatch-avg"></span>Average of all stations</li>
-              <li><span class="swatch swatch-band"></span><span id="band-label">Typical range for similar stations</span></li>
+              <li><span class="swatch swatch-avg"></span>Median of all chargers</li>
+              <li><span class="swatch swatch-band"></span><span id="band-label">Typical range for similar chargers</span></li>
             </ul>
           </div>
 
@@ -174,7 +176,7 @@
     <section class="panel" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore" hidden>
       <div class="intro">
         <h1>Explore charging prices</h1>
-        <p>Price per kWh across the <span id="explore-rows">–</span> stations the model learned from.</p>
+        <p>Listed price per kWh across the <span id="explore-rows">–</span> chargers the model learned from.</p>
       </div>
 
       <div class="kpis" id="kpis"></div>
@@ -182,17 +184,17 @@
       <div class="explore-layout">
         <div class="card">
           <h2 class="card-title">How prices are spread</h2>
-          <p class="hint">Number of stations in each 5-cent price band.</p>
+          <p class="hint">Number of chargers in each 10-cent price band.</p>
           <div class="histogram" id="histogram" role="img"></div>
           <div class="histogram-axis" id="histogram-axis" aria-hidden="true"></div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h2 class="card-title">Average price by</h2>
-            <div class="segmented segmented-small" id="group-by" role="radiogroup" aria-label="Group stations by"></div>
+            <h2 class="card-title">Median price by</h2>
+            <div class="segmented segmented-small" id="group-by" role="radiogroup" aria-label="Group chargers by"></div>
           </div>
-          <p class="hint">The dashed line marks the overall average.</p>
+          <p class="hint" id="bars-hint">The dashed line marks the overall median.</p>
           <ol class="bars" id="bars"></ol>
         </div>
       </div>
@@ -207,18 +209,21 @@
 
       <div class="about-layout">
         <div class="card prose">
-          <h2 class="card-title">From station details to a price</h2>
+          <h2 class="card-title">From charger details to a price</h2>
           <ol class="steps">
-            <li><strong>You describe a station.</strong> Country, network, charger type and power, number of connectors, status, access and year installed.</li>
-            <li><strong>The model compares it with known stations.</strong> A random forest of decision trees, trained on <span id="about-rows">–</span> charging stations, each with a recorded price.</li>
-            <li><strong>You get a typical price.</strong> The estimate is the average answer of all trees. The range shows what the middle half of similar stations (same country and charger type) actually charge.</li>
+            <li><strong>You describe a charger.</strong> Country, operator, AC or DC, maximum power, number of charge points, who can use it, status and year listed.</li>
+            <li><strong>The model compares it with known stations.</strong> A random forest of decision trees, trained on <span id="about-rows">–</span> real chargers whose operators publish a per-kWh price.</li>
+            <li><strong>You get a likely price.</strong> The estimate is the average answer of all trees. Alongside it you see what the middle half of comparable real chargers list.</li>
           </ol>
 
           <h2 class="card-title">Limitations</h2>
           <ul class="checklist">
-            <li>Prices are in US dollars per kWh and come from a published practice dataset. They are not live tariffs from any network.</li>
+            <li>Prices are listed tariffs from <a href="https://openchargemap.org" rel="noopener">Open Charge Map</a>, a community-maintained charger database (export of April 2026). They may be out of date, and they are not live prices.</li>
+            <li>Prices were converted to US dollars at fixed European Central Bank reference rates of 24 December 2026. Local-currency figures convert back at the same rates.</li>
+            <li>Where a charger lists several prices (day/night, members/guests), the first per-kWh price was used. Session, per-minute and parking fees are not included.</li>
+            <li>Coverage is uneven: Spain and the United Kingdom make up most of the data, so estimates for smaller countries are rougher.</li>
             <li id="about-skill">Checking the model's accuracy…</li>
-            <li>Real prices also depend on time of day, membership plans, parking and idle fees. None of these are included.</li>
+
             <li>Nothing you enter is stored. The estimate is calculated and returned straight away.</li>
           </ul>
         </div>
@@ -233,7 +238,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>Estimates are for guidance only and are not a price quote.</p>
+      <p>Estimates are for guidance only and are not a price quote. Charger data © <a href="https://openchargemap.org" rel="noopener">Open Charge Map</a> contributors, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>.</p>
       <p><a href="https://github.com/Faheem-Ahmad911/EV-Predictions-System" rel="noopener">Source code</a></p>
     </div>
   </footer>

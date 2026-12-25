@@ -12,15 +12,15 @@ from src.train import train_model
 
 STATION = {
     "country": "Germany",
-    "network": "Ionity",
-    "power_level": "Ultra-Fast",
+    "operator": "Ionity",
+    "usage_type": "Public",
     "status": "Operational",
-    "accessibility": "Public",
+    "current": "DC",
+    "max_power_kw": 150,
+    "number_of_points": 4,
+    "year_listed": 2022,
     "latitude": 50.0,
     "longitude": 8.0,
-    "connectors_available": 4,
-    "max_power_kw": 250,
-    "install_year": 2022,
 }
 
 
@@ -65,8 +65,11 @@ def test_frontend_is_served_with_security_headers(client):
 
 def test_options_come_from_the_fitted_model(client):
     options = client.get("/api/options").json()
-    assert options["categorical"]["network"] == ["ChargePoint", "Ionity", "Tesla"]
-    assert options["numeric"]["max_power_kw"]["choices"] == [22, 50, 150, 250]
+    assert options["categorical"]["operator"] == ["ChargePoint", "Ionity", "Tesla"]
+    assert options["numeric"]["max_power_kw"]["common"] == [7, 11, 22, 50, 150, 350]
+    assert set(options["operators_by_country"]) == set(
+        options["categorical"]["country"]
+    )
     for column, default in options["categorical_defaults"].items():
         assert default in options["categorical"][column]
 
@@ -75,10 +78,20 @@ def test_predict_returns_estimate_with_context(client):
     response = client.post("/api/predict", json=STATION)
     assert response.status_code == 200
     body = response.json()
-    assert body["model_range"]["low"] <= body["estimate"] <= body["model_range"]["high"]
-    assert body["similar_stations"]["count"] > 0
+    similar = body["similar_stations"]
+    assert similar["count"] >= 10 and similar["scope"] == "operator_current"
+    assert similar["p25"] <= similar["median"] <= similar["p75"]
+    assert body["local"] is None or body["local"]["code"]
     assert body["overall"]["min"] <= body["estimate"] <= body["overall"]["max"]
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_predictions_follow_the_learned_price_pattern(client):
+    cheap = {**STATION, "country": "Norway", "current": "AC", "max_power_kw": 7}
+    dear = {**STATION, "country": "United Kingdom", "max_power_kw": 350}
+    low = client.post("/api/predict", json=cheap).json()["estimate"]
+    high = client.post("/api/predict", json=dear).json()["estimate"]
+    assert high - low > 0.3
 
 
 @pytest.mark.parametrize(
@@ -86,7 +99,7 @@ def test_predict_returns_estimate_with_context(client):
     [
         {"country": "Atlantis"},
         {"latitude": 91},
-        {"connectors_available": 0},
+        {"number_of_points": 0},
         {"unexpected": "field"},
     ],
 )
@@ -102,7 +115,7 @@ def test_insights_and_model_card(client):
     assert {row["name"] for row in insights["by"]["country"]} == {
         "Germany",
         "Norway",
-        "United States",
+        "United Kingdom",
     }
     card = client.get("/api/model").json()
     assert set(card["metrics"]) >= {"rmse", "mae", "r2", "mean_baseline_rmse"}

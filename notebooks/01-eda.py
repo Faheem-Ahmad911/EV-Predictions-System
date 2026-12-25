@@ -6,6 +6,7 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
+#       jupytext_version: 1.19.5
 #   kernelspec:
 #     display_name: Python 3
 #     language: python
@@ -15,7 +16,9 @@
 # %% [markdown]
 # # EV charging costs: exploratory analysis
 # Run `uv run dvc pull` from the repository root before running all cells.
-# This notebook uses the actual DVC dataset; CI fixtures are not research data.
+# Data: Open Charge Map contributors (CC BY 4.0), built by
+# `scripts/build_ocm_dataset.py`. Prices are listed per-kWh tariffs converted to
+# USD at fixed ECB reference rates. CI fixtures are not research data.
 # All learned preprocessing is fitted on training data inside `src.train`.
 
 # %%
@@ -75,10 +78,27 @@ plt.tight_layout()
 plt.show()
 
 # %%
-clean.groupby("network")[target].mean().sort_values().plot.barh(
-    title="Mean charging cost by network"
+clean.groupby("country")[target].median().sort_values().plot.barh(
+    title="Median charging cost by country"
 )
 plt.xlabel("USD per kWh")
+plt.tight_layout()
+plt.show()
+
+# %%
+top_operators = clean["operator"].value_counts().head(15).index
+clean[clean["operator"].isin(top_operators)].groupby("operator")[
+    target
+].median().sort_values().plot.barh(title="Median cost, 15 largest operators")
+plt.xlabel("USD per kWh")
+plt.tight_layout()
+plt.show()
+
+# %%
+clean.boxplot(column=target, by="current")
+plt.suptitle("")
+plt.title("Charging cost by current type")
+plt.ylabel("USD per kWh")
 plt.tight_layout()
 plt.show()
 

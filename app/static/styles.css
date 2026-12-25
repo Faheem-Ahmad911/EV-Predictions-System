@@ -270,7 +270,7 @@ main { flex: 1; padding-top: 36px; padding-bottom: 64px; }
   color: var(--accent-strong);
 }
 .field { display: grid; gap: 8px; min-width: 0; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .field label, .label { font-size: 14px; font-weight: 600; }
 
 .select, .input {
@@ -444,6 +444,10 @@ main { flex: 1; padding-top: 36px; padding-bottom: 64px; }
 }
 .price .unit { font-size: 18px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
 .range { color: var(--muted); font-size: 15px; }
+.local { color: var(--muted); font-size: 15px; margin: -4px 0 6px; font-variant-numeric: tabular-nums; }
+.local:empty { display: none; }
+.hint-inline { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
+.hint-inline:empty { display: none; }
 .delta {
   display: inline-block;
   margin-top: 10px;

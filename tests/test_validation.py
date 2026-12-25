@@ -17,7 +17,7 @@ from src.validate import validate_data
         ("max_power_kw", -1),
         ("cost_per_kwh_usd", -0.1),
         ("cost_per_kwh_usd", np.nan),
-        ("connectors_available", np.inf),
+        ("number_of_points", np.inf),
     ],
 )
 def test_invalid_values_rejected(column, value):

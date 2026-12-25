@@ -33,15 +33,15 @@ class Station(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     country: Annotated[str, Field(min_length=1, max_length=80)]
-    network: Annotated[str, Field(min_length=1, max_length=80)]
-    power_level: Annotated[str, Field(min_length=1, max_length=80)]
+    operator: Annotated[str, Field(min_length=1, max_length=120)]
+    usage_type: Annotated[str, Field(min_length=1, max_length=80)]
     status: Annotated[str, Field(min_length=1, max_length=80)]
-    accessibility: Annotated[str, Field(min_length=1, max_length=80)]
+    current: Annotated[str, Field(min_length=1, max_length=10)]
+    max_power_kw: Annotated[float, Field(gt=0, le=1000)]
+    number_of_points: Annotated[int, Field(ge=1, le=500)]
+    year_listed: Annotated[int, Field(ge=1990, le=2100)]
     latitude: Annotated[float, Field(ge=-90, le=90)]
     longitude: Annotated[float, Field(ge=-180, le=180)]
-    connectors_available: Annotated[int, Field(ge=1, le=100)]
-    max_power_kw: Annotated[float, Field(gt=0, le=1000)]
-    install_year: Annotated[int, Field(ge=1990, le=2100)]
 
 
 def create_app(params_path: str | Path | None = None) -> FastAPI:

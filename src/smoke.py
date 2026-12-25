@@ -16,23 +16,40 @@ from src.validate import validate_data
 
 
 def sample_data(rows=300, seed=42):
-    """Create an explicitly synthetic, reproducible schema fixture for CI."""
+    """Create an explicitly synthetic, reproducible schema fixture for CI.
+
+    Prices follow a simple made-up rule (country base + DC premium + power), so
+    the smoke model has something to learn. These are not real tariffs.
+    """
     rng = np.random.default_rng(seed)
-    power = rng.choice([22, 50, 150, 250], rows)
+    country = rng.choice(["Germany", "Norway", "United Kingdom"], rows)
+    current = rng.choice(["AC", "DC"], rows)
+    power = np.where(
+        current == "DC", rng.choice([50, 150, 350], rows), rng.choice([7, 11, 22], rows)
+    )
+    base = pd.Series(country).map(
+        {"Germany": 0.35, "Norway": 0.18, "United Kingdom": 0.75}
+    )
     return pd.DataFrame(
         {
             "id": np.arange(rows),
-            "country": rng.choice(["Germany", "Norway", "United States"], rows),
-            "network": rng.choice(["Tesla", "Ionity", "ChargePoint"], rows),
-            "power_level": np.where(power > 150, "Ultra-Fast", "Level 2"),
+            "country": country,
+            "operator": rng.choice(["Ionity", "Tesla", "ChargePoint"], rows),
+            "usage_type": rng.choice(["Public", "Public - Membership Required"], rows),
             "status": ["Operational"] * rows,
-            "accessibility": rng.choice(["Public", "Private"], rows),
-            "latitude": rng.uniform(-60, 60, rows),
-            "longitude": rng.uniform(-170, 170, rows),
-            "connectors_available": rng.integers(1, 10, rows),
-            "max_power_kw": power,
-            "install_year": rng.integers(2018, 2026, rows),
-            "cost_per_kwh_usd": 0.15 + power * 0.001 + rng.uniform(0, 0.03, rows),
+            "current": current,
+            "max_power_kw": power.astype(float),
+            "number_of_points": rng.integers(1, 10, rows),
+            "year_listed": rng.integers(2015, 2026, rows),
+            "latitude": rng.uniform(45, 65, rows),
+            "longitude": rng.uniform(-5, 25, rows),
+            "connector_types": np.where(current == "DC", "CCS (Type 2)", "Type 2"),
+            "cost_per_kwh_usd": (
+                base.to_numpy()
+                + np.where(current == "DC", 0.12, 0.0)
+                + power * 0.0002
+                + rng.uniform(0, 0.02, rows)
+            ).round(4),
         }
     )
 

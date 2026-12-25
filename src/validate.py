@@ -6,14 +6,16 @@ import json
 import numpy as np
 import pandas as pd
 
-CATEGORICAL = ["country", "network", "power_level", "status", "accessibility"]
+# Model features. Training, the CI fixture and the web app all read these lists.
+CATEGORICAL = ["country", "operator", "usage_type", "status", "current"]
 RANGES = {
     "latitude": (-90, 90),
     "longitude": (-180, 180),
-    "connectors_available": (1, 10000),
     "max_power_kw": (0.1, 10000),
-    "install_year": (1900, 2100),
+    "number_of_points": (1, 10000),
+    "year_listed": (1990, 2100),
 }
+NUMERIC = list(RANGES)
 
 
 def validate_data(df: pd.DataFrame, target_column="cost_per_kwh_usd") -> dict:

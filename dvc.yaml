@@ -22,6 +22,7 @@ stages:
     deps:
       - src/train.py
       - src/utils.py
+      - src/validate.py
       - ${data.processed_dir}/train.csv
       - uv.lock
       - .python-version

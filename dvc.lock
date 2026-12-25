@@ -9,8 +9,8 @@ stages:
       size: 7
     - path: data/raw/ev_charging_stations.csv
       hash: md5
-      md5: 5ee5ca7671e292af3ace03eddfb8031d
-      size: 6943712
+      md5: 38c576c2ab39d81d9129258c8579f007
+      size: 3840977
     - path: src/data.py
       hash: md5
       md5: 34c3c9b42c77d44e7a2cce4c71990923
@@ -21,8 +21,8 @@ stages:
       size: 874
     - path: src/validate.py
       hash: md5
-      md5: 8d9c7fd75faa0f4aa7939172c3c1a588
-      size: 2016
+      md5: 5b556b5efad26bb41aa4ea18aa1eb24d
+      size: 2109
     - path: uv.lock
       hash: md5
       md5: 8e6cff9fd236093394031986fe348ab8
@@ -39,8 +39,8 @@ stages:
     outs:
     - path: data/processed
       hash: md5
-      md5: 4ba6b6cf8a0aeb10db36b1735bd198a8.dir
-      size: 6604838
+      md5: e4a506b61764a6c3b8776a929299446b.dir
+      size: 3715088
       nfiles: 2
   train:
     cmd: python -m src.train
@@ -51,16 +51,20 @@ stages:
       size: 7
     - path: data/processed/train.csv
       hash: md5
-      md5: 3b52c35c87b63d86ad37b3d30c05c739
-      size: 5284154
+      md5: ac9000d6c95ab22e14be9929858fda76
+      size: 2971542
     - path: src/train.py
       hash: md5
-      md5: 72c0969cf5b5041fbd58383253af53ca
-      size: 3567
+      md5: 87863ceb2200d4a06c22388f02d3467c
+      size: 3486
     - path: src/utils.py
       hash: md5
       md5: 8518ef2047a60d96500417427f3450ec
       size: 874
+    - path: src/validate.py
+      hash: md5
+      md5: 5b556b5efad26bb41aa4ea18aa1eb24d
+      size: 2109
     - path: uv.lock
       hash: md5
       md5: 8e6cff9fd236093394031986fe348ab8
@@ -80,8 +84,8 @@ stages:
     outs:
     - path: models/model.joblib
       hash: md5
-      md5: cddc7c1e6ba15a634b0de6343831f7b3
-      size: 5753203
+      md5: 70bbb17f59ea372ce55a930b8a2c5750
+      size: 5434419
   evaluate:
     cmd: python -m src.evaluate
     deps:
@@ -91,12 +95,12 @@ stages:
       size: 7
     - path: data/processed/test.csv
       hash: md5
-      md5: 21f331a82628a16284ecb8d136583591
-      size: 1320684
+      md5: 04b39b0290a4e4a989383fb7ff849a0a
+      size: 743546
     - path: models/model.joblib
       hash: md5
-      md5: cddc7c1e6ba15a634b0de6343831f7b3
-      size: 5753203
+      md5: 70bbb17f59ea372ce55a930b8a2c5750
+      size: 5434419
     - path: src/evaluate.py
       hash: md5
       md5: 17ae898ddd8255c979516f67a69524c1
@@ -126,5 +130,5 @@ stages:
     outs:
     - path: metrics.json
       hash: md5
-      md5: a6e05fc49f7ddd0826a36ca8520a84c4
-      size: 198
+      md5: df3987b957406e9274e2e5e92354761a
+      size: 196

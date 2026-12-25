@@ -10,30 +10,16 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-try:
-    from src.utils import load_params
-except ImportError:
-    from utils import load_params
+from src.utils import load_params
+from src.validate import CATEGORICAL, NUMERIC
 
 
 def build_pipeline(
     n_estimators: int = 100, max_depth: int = 10, random_state: int = 42
 ) -> Pipeline:
     """Build preprocessing and modeling pipeline."""
-    categorical_features = [
-        "country",
-        "network",
-        "power_level",
-        "status",
-        "accessibility",
-    ]
-    numeric_features = [
-        "latitude",
-        "longitude",
-        "connectors_available",
-        "max_power_kw",
-        "install_year",
-    ]
+    categorical_features = CATEGORICAL
+    numeric_features = NUMERIC
 
     preprocessor = ColumnTransformer(
         transformers=[
@@ -47,7 +33,11 @@ def build_pipeline(
                         ),
                         (
                             "encoder",
-                            OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+                            OneHotEncoder(
+                                handle_unknown="infrequent_if_exist",
+                                min_frequency=5,
+                                sparse_output=False,
+                            ),
                         ),
                     ]
                 ),

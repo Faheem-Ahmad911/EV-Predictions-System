@@ -8,15 +8,19 @@
   const whole = new Intl.NumberFormat("en-US");
   const price = (value) => usd.format(value);
 
-  const POWER_ORDER = ["level 1", "level 2", "dc fast", "ultra-fast"];
+  const CURRENTS = [
+    { value: "AC", title: "Standard (AC)", sub: "Street, car park, destination · up to 43 kW" },
+    { value: "DC", title: "Fast (DC)", sub: "Rapid and motorway hubs · 50 kW and up" },
+  ];
+  const POWER_CHOICES = { AC: [3.7, 7, 11, 22, 43], DC: [50, 100, 150, 250, 350] };
   const GROUPS = [
     ["country", "Country"],
-    ["network", "Network"],
-    ["power_level", "Charger type"],
+    ["operator", "Operator"],
+    ["current", "AC / DC"],
+    ["usage_type", "Access"],
     ["status", "Status"],
-    ["accessibility", "Access"],
   ];
-  const NUMERIC_FIELDS = ["latitude", "longitude", "connectors_available", "max_power_kw", "install_year"];
+  const NUMERIC_FIELDS = ["latitude", "longitude", "max_power_kw", "number_of_points", "year_listed"];
 
   const state = { options: null, model: null, insights: null, station: {}, result: null, energy: 40, groupBy: "country" };
   let requestController = null;
@@ -65,16 +69,6 @@
     $("#error-banner").hidden = false;
   }
   function clearError() { $("#error-banner").hidden = true; }
-
-  function splitLabel(label) {
-    const match = /^(.*?)\s*\((.*)\)\s*$/.exec(label);
-    return match ? { title: match[1], sub: match[2] } : { title: label, sub: "" };
-  }
-
-  function powerRank(label) {
-    const index = POWER_ORDER.findIndex((key) => label.toLowerCase().startsWith(key));
-    return index === -1 ? POWER_ORDER.length : index;
-  }
 
   const pct = (value, min, max) => `${Math.min(100, Math.max(0, ((value - min) / (max - min || 1)) * 100))}%`;
 
@@ -139,18 +133,42 @@
   }
 
   // ---------- Form ----------
+  function countryInfo(country = state.station.country) {
+    return state.options.countries[country] || {};
+  }
+
+  function operatorsFor(country) {
+    const own = countryInfo(country).operators || [];
+    const others = state.options.categorical.operator.filter((name) => !own.includes(name));
+    return { own, others };
+  }
+
+  const TYPICAL_POWER = { AC: 22, DC: 50 };
+  function fitPower(current, power) {
+    const list = POWER_CHOICES[current] || POWER_CHOICES.AC;
+    return list.includes(power) ? power : TYPICAL_POWER[current] ?? list[0];
+  }
+
+  const priceSpan = (low, high, format = price) =>
+    format(low) === format(high) ? format(low) : `${format(low)} – ${format(high)}`;
+
+  function placeIn(station, country) {
+    const info = countryInfo(country);
+    station.country = country;
+    station.operator = (info.operators || [])[0] || station.operator;
+    if (typeof info.latitude === "number") station.latitude = info.latitude;
+    if (typeof info.longitude === "number") station.longitude = info.longitude;
+  }
+
   function defaults() {
     const { categorical_defaults: cat, numeric } = state.options;
     const station = { ...cat };
     for (const field of NUMERIC_FIELDS) station[field] = numeric[field].default;
-    station.latitude = Number(station.latitude.toFixed(2));
-    station.longitude = Number(station.longitude.toFixed(2));
-    station.connectors_available = Math.round(station.connectors_available);
-    station.install_year = Math.round(station.install_year);
-    const powerChoices = numeric.max_power_kw.choices;
-    if (powerChoices && !powerChoices.includes(station.max_power_kw)) {
-      station.max_power_kw = powerChoices.reduce((a, b) => (Math.abs(b - station.max_power_kw) < Math.abs(a - station.max_power_kw) ? b : a));
-    }
+    if (!(station.current in POWER_CHOICES)) station.current = "AC";
+    station.max_power_kw = fitPower(station.current, station.max_power_kw);
+    station.number_of_points = Math.round(station.number_of_points);
+    station.year_listed = Math.round(station.year_listed);
+    placeIn(station, station.country);
     return station;
   }
 
@@ -158,38 +176,53 @@
     select.replaceChildren(...values.map((value) => el("option", { value, text: label(value), selected: String(value) === String(current) })));
   }
 
+  function buildOperators() {
+    const s = state.station;
+    const { own, others } = operatorsFor(s.country);
+    const option = (value) => el("option", { value, text: value === "Unknown" ? "Not listed / unknown" : value, selected: value === s.operator });
+    const select = $("#operator");
+    select.replaceChildren(
+      el("optgroup", { label: `In ${s.country}` }, own.map(option)),
+      others.length ? el("optgroup", { label: "Other operators" }, others.map(option)) : null,
+    );
+    const info = countryInfo();
+    $("#operator-hint").textContent = info.count ? `${whole.format(info.count)} priced chargers in ${s.country}, ${own.length} operators` : "";
+  }
+
+  function buildPower() {
+    const s = state.station;
+    radioGroup($("#max_power_kw"), POWER_CHOICES[s.current].map((value) => ({ value: String(value) })), String(s.max_power_kw), (value) => update("max_power_kw", Number(value)), (button, { value }) => {
+      button.className = "chip";
+      button.textContent = `${value} kW`;
+    });
+  }
+
   function buildForm() {
     const { categorical: cat, numeric } = state.options;
     const s = state.station;
 
     fillSelect($("#country"), cat.country, s.country);
-    fillSelect($("#network"), cat.network, s.network);
-    fillSelect($("#status"), cat.status, s.status);
+    buildOperators();
+    fillSelect($("#usage_type"), cat.usage_type, s.usage_type, (v) => (v === "(Unknown)" ? "Not stated" : v));
+    fillSelect($("#status"), cat.status.filter((v) => v !== "Unknown"), s.status);
+    const years = range(numeric.year_listed.min, numeric.year_listed.max).reverse();
+    fillSelect($("#year_listed"), years, s.year_listed);
 
-    const years = numeric.install_year.choices || range(numeric.install_year.min, numeric.install_year.max);
-    fillSelect($("#install_year"), [...years].reverse(), s.install_year, (y) => (y === years[years.length - 1] ? `${y} or newer` : String(y)));
-
-    const levels = [...cat.power_level].sort((a, b) => powerRank(a) - powerRank(b) || a.localeCompare(b));
-    radioGroup($("#power_level"), levels.map((value) => ({ value })), s.power_level, (value) => update("power_level", value), (button, { value }) => {
-      const { title, sub } = splitLabel(value);
+    radioGroup($("#current"), CURRENTS, s.current, (value) => {
+      s.current = value;
+      s.max_power_kw = fitPower(value, s.max_power_kw);
+      buildPower();
+      scheduleEstimate();
+    }, (button, { title, sub }) => {
       button.className = "choice";
-      button.append(el("span", { class: "choice-title", text: title }), sub ? el("span", { class: "choice-sub", text: sub }) : null);
+      button.append(el("span", { class: "choice-title", text: title }), el("span", { class: "choice-sub", text: sub }));
     });
+    buildPower();
 
-    const powers = numeric.max_power_kw.choices || [7, 22, 50, 150, 250, 350];
-    radioGroup($("#max_power_kw"), powers.map((value) => ({ value: String(value) })), String(s.max_power_kw), (value) => update("max_power_kw", Number(value)), (button, { value }) => {
-      button.className = "chip";
-      button.textContent = `${value} kW`;
-    });
-
-    radioGroup($("#accessibility"), cat.accessibility.map((value) => ({ value })), s.accessibility, (value) => update("accessibility", value), (button, { value }) => {
-      button.textContent = value;
-    });
-
-    const connectors = $("#connectors_available");
-    connectors.min = Math.round(numeric.connectors_available.min);
-    connectors.max = Math.round(numeric.connectors_available.max);
-    connectors.value = s.connectors_available;
+    const points = $("#number_of_points");
+    points.min = 1;
+    points.max = 500;
+    points.value = s.number_of_points;
     $("#latitude").value = s.latitude;
     $("#longitude").value = s.longitude;
   }
@@ -206,18 +239,26 @@
   }
 
   function bindForm() {
-    for (const id of ["country", "network", "status"]) $(`#${id}`).addEventListener("change", (e) => update(id, e.target.value));
-    $("#install_year").addEventListener("change", (e) => update("install_year", Number(e.target.value)));
+    $("#country").addEventListener("change", (e) => {
+      placeIn(state.station, e.target.value);
+      buildOperators();
+      $("#latitude").value = state.station.latitude;
+      $("#longitude").value = state.station.longitude;
+      $$(".input").forEach((input) => input.removeAttribute("aria-invalid"));
+      scheduleEstimate();
+    });
+    for (const id of ["operator", "usage_type", "status"]) $(`#${id}`).addEventListener("change", (e) => update(id, e.target.value));
+    $("#year_listed").addEventListener("change", (e) => update("year_listed", Number(e.target.value)));
 
-    const connectors = $("#connectors_available");
-    const setConnectors = (value) => {
-      const clamped = Math.min(Number(connectors.max), Math.max(Number(connectors.min), Math.round(value) || Number(connectors.min)));
-      connectors.value = clamped;
-      update("connectors_available", clamped);
+    const points = $("#number_of_points");
+    const setPoints = (value) => {
+      const clamped = Math.min(Number(points.max), Math.max(Number(points.min), Math.round(value) || Number(points.min)));
+      points.value = clamped;
+      update("number_of_points", clamped);
     };
-    connectors.addEventListener("change", () => setConnectors(Number(connectors.value)));
+    points.addEventListener("change", () => setPoints(Number(points.value)));
     for (const button of $$(".stepper-btn")) {
-      button.addEventListener("click", () => setConnectors(Number(connectors.value) + Number(button.dataset.step)));
+      button.addEventListener("click", () => setPoints(Number(points.value) + Number(button.dataset.step)));
     }
 
     for (const id of ["latitude", "longitude"]) {
@@ -268,45 +309,52 @@
     }
   }
 
+  function localPrice(value, code) {
+    try {
+      return new Intl.NumberFormat("en-US", { style: "currency", currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+    } catch {
+      return `${value.toFixed(2)} ${code}`;
+    }
+  }
+
+  function similarLabel(similar) {
+    const s = state.station;
+    const kind = s.current === "DC" ? "fast (DC)" : "standard (AC)";
+    const count = whole.format(similar.count);
+    switch (similar.scope) {
+      case "operator_current": return `${count} ${kind} chargers run by ${s.operator} in ${s.country}`;
+      case "country_current": return `${count} ${kind} chargers in ${s.country}`;
+      case "country": return `${count} chargers in ${s.country}`;
+      default: return `all ${count} chargers`;
+    }
+  }
+
   function renderResult() {
     const r = state.result;
     if (!r) return;
-    const { overall } = r;
+    const { overall, similar_stations: similar } = r;
     $("#price").textContent = price(r.estimate);
     $("#mobile-price").textContent = `${price(r.estimate)} / kWh`;
-    const likely = likelyRange(r);
-    $("#range").textContent = `${likely.label} usually charge ${price(likely.low)} – ${price(likely.high)} per kWh.`;
+    $("#local").textContent = r.local ? `≈ ${localPrice(r.local.estimate, r.local.code)} per kWh in local currency` : "";
+    $("#range").textContent = price(similar.p25) === price(similar.p75)
+      ? `Comparable real chargers mostly list ${price(similar.p25)} per kWh.`
+      : `Comparable real chargers list ${priceSpan(similar.p25, similar.p75)} per kWh.`;
 
-    const cents = Math.round(r.difference_from_average * 100);
-    $("#delta").textContent = cents === 0 ? "About the same as the average station" : `${Math.abs(cents)}¢ ${cents > 0 ? "above" : "below"} the average station (${price(overall.mean)})`;
+    const cents = Math.round(r.difference_from_median * 100);
+    $("#delta").textContent = cents === 0 ? "About the same as the typical charger" : `${Math.abs(cents)}¢ ${cents > 0 ? "above" : "below"} the median charger (${price(overall.median)})`;
 
     const min = overall.min;
     const max = overall.max;
     $("#scale-min").textContent = price(min);
     $("#scale-max").textContent = price(max);
     $("#scale-you").style.left = pct(r.estimate, min, max);
-    $("#scale-avg").style.left = pct(overall.mean, min, max);
+    $("#scale-avg").style.left = pct(overall.median, min, max);
     const band = $("#scale-band");
-    const similar = r.similar_stations;
-    if (similar) {
-      band.style.left = pct(similar.p25, min, max);
-      band.style.width = `calc(${pct(similar.p75, min, max)} - ${pct(similar.p25, min, max)})`;
-      band.hidden = false;
-      const level = splitLabel(state.station.power_level).title;
-      $("#band-label").textContent = `Middle half of ${whole.format(similar.count)} similar stations (${state.station.country}, ${level}): ${price(similar.p25)} – ${price(similar.p75)}`;
-    } else {
-      band.hidden = true;
-      $("#band-label").textContent = "No similar stations in the data";
-    }
+    band.style.left = pct(similar.p25, min, max);
+    band.style.width = `calc(${pct(similar.p75, min, max)} - ${pct(similar.p25, min, max)})`;
+    band.hidden = false;
+    $("#band-label").textContent = `Middle half of ${similarLabel(similar)}: ${priceSpan(similar.p25, similar.p75)}`;
     renderTotal();
-  }
-
-  // Real-world spread: the middle half of comparable stations, not the
-  // (much narrower) disagreement between the model's own trees.
-  function likelyRange(r) {
-    const similar = r.similar_stations;
-    if (similar && similar.count >= 20) return { low: similar.p25, high: similar.p75, label: "Similar stations" };
-    return { low: r.overall.p25, high: r.overall.p75, label: "Most stations" };
   }
 
   function renderTotal() {
@@ -314,9 +362,11 @@
     $("#energy-out").textContent = state.energy;
     $$(".presets .chip").forEach((chip) => chip.setAttribute("aria-pressed", String(Number(chip.dataset.energy) === state.energy)));
     if (!r) return;
-    const likely = likelyRange(r);
+    const similar = r.similar_stations;
     $("#total").textContent = price(r.estimate * state.energy);
-    $("#total-note").textContent = `for ${state.energy} kWh. ${likely.label} would charge ${price(likely.low * state.energy)} – ${price(likely.high * state.energy)}.`;
+    let note = `for ${state.energy} kWh. Comparable chargers: ${priceSpan(similar.p25 * state.energy, similar.p75 * state.energy)}.`;
+    if (r.local) note += ` About ${localPrice(r.local.estimate * state.energy, r.local.code)} locally.`;
+    $("#total-note").textContent = note;
   }
 
   function bindCalculator() {
@@ -343,13 +393,13 @@
     let text = "Test results for this model aren't available yet.";
     let skill = text;
     if (typeof rmse === "number" && typeof r2 === "number") {
-      const tested = metrics.n_test_samples ? `${whole.format(metrics.n_test_samples)} stations it had never seen` : "stations it had never seen";
+      const tested = metrics.n_test_samples ? `${whole.format(metrics.n_test_samples)} real chargers it had never seen` : "real chargers it had never seen";
       if (r2 < 0.1) {
-        text = `Low. On ${tested}, its typical error was ${price(rmse)} per kWh${typeof base === "number" ? `, about the same as always guessing the average price (${price(base)})` : ""}. The station details explain very little of the price, so treat this as a typical-price guide, not a quote.`;
-        skill = `In testing, the model was not more accurate than quoting the average price (R² ${r2.toFixed(3)}). In this data, station details barely affect the price.`;
+        text = `Low. On ${tested}, its typical error was ${price(rmse)} per kWh${typeof base === "number" ? `, about the same as always guessing the average price (${price(base)})` : ""}. The charger details explain very little of the price, so treat this as a typical-price guide, not a quote.`;
+        skill = `In testing, the model was not more accurate than quoting the average price (R² ${r2.toFixed(3)}). In this data, charger details barely affect the price.`;
       } else {
-        text = `On ${tested}, its typical error was ${price(rmse)} per kWh, and it explains ${Math.round(r2 * 100)}% of the variation in price.`;
-        skill = `In testing, the typical error was ${price(rmse)} per kWh (R² ${r2.toFixed(2)}).`;
+        text = `Good. On ${tested}, its typical error was ${price(rmse)} per kWh${typeof base === "number" ? ` (guessing the median every time would be off by ${price(base)})` : ""}, and it explains ${Math.round(r2 * 100)}% of the variation in listed prices. Operators can change tariffs at any time, so check the price at the charger.`;
+        skill = `In testing on chargers it had not seen, the typical error was ${price(rmse)} per kWh and it explained ${Math.round(r2 * 100)}% of the price variation (R² ${r2.toFixed(2)}). Country, operator and AC/DC matter most.`;
       }
     }
     $("#reliability-text").textContent = text;
@@ -358,10 +408,11 @@
 
     const facts = [
       ["Model", `Random forest · ${metrics.n_estimators ?? "–"} trees · max depth ${metrics.max_depth ?? "–"}`],
-      ["Trained on", `${whole.format(rows)} stations`],
-      ["Tested on", metrics.n_test_samples ? `${whole.format(metrics.n_test_samples)} held-out stations` : "–"],
+      ["Trained on", `${whole.format(rows)} chargers · ${state.model.countries} countries · ${whole.format(state.model.operators)} operators`],
+      ["Tested on", metrics.n_test_samples ? `${whole.format(metrics.n_test_samples)} held-out chargers` : "–"],
+      ["Data", "Open Charge Map contributors, CC BY 4.0 · listed tariffs, USD at ECB rates of 24 Dec 2026"],
       ["Typical error (RMSE)", typeof rmse === "number" ? `${price(rmse)} / kWh` : "–"],
-      ["Guessing the average", typeof base === "number" ? `${price(base)} / kWh` : "–"],
+      ["Guessing the training mean", typeof base === "number" ? `${price(base)} / kWh` : "–"],
       ["Mean absolute error", typeof metrics.mae === "number" ? `${price(metrics.mae)} / kWh` : "–"],
       ["R² (1 = perfect, 0 = no better than average)", typeof r2 === "number" ? r2.toFixed(4) : "–"],
       ["Random seed", metrics.seed ?? "–"],
@@ -376,22 +427,23 @@
   function renderInsights() {
     const { overall, histogram, rows } = state.insights;
     $("#explore-rows").textContent = whole.format(rows);
+    $("#intro-countries").textContent = state.model.countries;
     const kpis = [
-      ["Stations", whole.format(rows), "in the training data"],
-      ["Average price", price(overall.mean), "per kWh"],
-      ["Median price", price(overall.median), "half pay less, half more"],
-      ["Typical range", `${price(overall.p25)} – ${price(overall.p75)}`, "middle half of stations"],
+      ["Chargers", whole.format(rows), `in ${state.model.countries} countries`],
+      ["Median price", price(overall.median), "per kWh · half list less, half more"],
+      ["Typical range", `${price(overall.p25)} – ${price(overall.p75)}`, "middle half of chargers"],
+      ["Operators", whole.format(state.model.operators), "networks and site owners"],
     ];
     $("#kpis").replaceChildren(...kpis.map(([label, value, sub]) =>
       el("div", { class: "card kpi" }, [el("p", { class: "kpi-label", text: label }), el("p", { class: "kpi-value", text: value }), el("p", { class: "kpi-sub", text: sub })])));
 
     const peak = Math.max(...histogram.map((b) => b.count));
     const hist = $("#histogram");
-    hist.setAttribute("aria-label", `Histogram of ${whole.format(rows)} station prices from ${price(overall.min)} to ${price(overall.max)} per kWh.`);
+    hist.setAttribute("aria-label", `Histogram of ${whole.format(rows)} charger prices from ${price(overall.min)} to ${price(overall.max)} per kWh.`);
     hist.replaceChildren(...histogram.map((b) => el("div", {
       class: "histogram-bar",
       style: { height: `${(b.count / peak) * 100}%` },
-      title: `${price(b.start)} – ${price(b.end)}: ${whole.format(b.count)} stations`,
+      title: `${price(b.start)} – ${price(b.end)}: ${whole.format(b.count)} chargers`,
     }, el("span", { text: b.count >= peak * 0.999 ? whole.format(b.count) : "" }))));
     $("#histogram-axis").replaceChildren(...histogram.map((b, i) => el("span", { text: i % 2 === 0 ? `$${b.start.toFixed(2).replace(/^0/, "")}` : "" })));
 
@@ -404,15 +456,18 @@
 
   function renderBars() {
     const rows = state.insights.by[state.groupBy];
-    const mean = state.insights.overall.mean;
-    const top = Math.max(...rows.map((r) => r.mean), mean) * 1.1;
+    const median = state.insights.overall.median;
+    const top = Math.max(...rows.map((r) => r.median), median) * 1.1;
+    $("#bars-hint").textContent = state.groupBy === "operator"
+      ? "The 15 operators with the most priced chargers. The dashed line marks the overall median."
+      : "The dashed line marks the overall median.";
     $("#bars").replaceChildren(...rows.map((row) => el("li", { class: "bar-row" }, [
       el("span", { class: "bar-name", title: row.name, text: row.name }),
       el("span", { class: "bar-track", "aria-hidden": "true" }, [
-        el("span", { class: "bar-fill", style: { width: `${(row.mean / top) * 100}%` } }),
-        el("span", { class: "bar-avg", style: { left: `${(mean / top) * 100}%` } }),
+        el("span", { class: "bar-fill", style: { width: `${(row.median / top) * 100}%` } }),
+        el("span", { class: "bar-avg", style: { left: `${(median / top) * 100}%` } }),
       ]),
-      el("span", { class: "bar-value" }, [price(row.mean), el("span", { class: "bar-count", text: `${whole.format(row.count)} stations` })]),
+      el("span", { class: "bar-value" }, [price(row.median), el("span", { class: "bar-count", text: `${whole.format(row.count)} chargers` })]),
     ])));
   }
 

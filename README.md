@@ -5,7 +5,7 @@
 [![Code Style](https://img.shields.io/badge/code%20style-ruff-black.svg)](https://github.com/astral-sh/ruff)
 [![Testing](https://img.shields.io/badge/tests-pytest-yellow.svg)](https://pytest.org/)
 
-A collaborative Machine Learning assignment repository built to predict **Electric Vehicle (EV) charging costs per kWh (`cost_per_kwh_usd`)** across global charging networks. Release readiness and outstanding team evidence are recorded in [REPORT.md](REPORT.md).
+A collaborative Machine Learning assignment repository built to predict **Electric Vehicle (EV) charging costs per kWh (`cost_per_kwh_usd`)** from real listed tariffs of public chargers in 19 countries. Release readiness and outstanding team evidence are recorded in [REPORT.md](REPORT.md).
 
 This project demonstrates rigorous Git collaboration, reproducible experiment tracking with **DVC**, automated code hygiene with **pre-commit hooks**, continuous integration with **GitHub Actions**, and a strict multi-tier release lifecycle (`dev` → `staging` → `main`).
 
@@ -15,7 +15,8 @@ This project demonstrates rigorous Git collaboration, reproducible experiment tr
 
 The primary objective is that **every result is 100% reproducible by any team member or external auditor**.
 * **Target Variable:** `cost_per_kwh_usd` (Continuous regression target)
-* **Key Features:** Charging network, country, power level (kW), connector types, 24/7 availability, installation year, accessibility.
+* **Key Features:** Country, operator, usage type (access), status, AC/DC current, maximum power (kW), number of charge points, year listed, latitude and longitude.
+* **Data:** 23,904 public chargers from [Open Charge Map](https://openchargemap.org) whose listed price includes a per-kWh tariff. Records © Open Charge Map contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Prices are converted to USD at fixed ECB reference rates of 2026-12-24. See [Rebuilding the dataset](#rebuilding-the-dataset-from-open-charge-map).
 * **Evaluation Metrics:**
   * **RMSE** (Root Mean Squared Error)
   * **MAE** (Mean Absolute Error)
@@ -118,17 +119,18 @@ uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 
 Then open http://127.0.0.1:8000. The app has three sections:
 
-* **Estimate**: describe a station and get its predicted price per kWh. Similar
-  stations' real price range and a charge-cost calculator are shown alongside.
-* **Explore prices**: the price distribution, and average prices by country,
-  network, charger type, status and access.
+* **Estimate**: describe a charger (country, operator, AC/DC, power, access) and
+  get its predicted price per kWh, also in local currency. The listed price range
+  of comparable real chargers and a charge-cost calculator are shown alongside.
+* **Explore prices**: the price distribution, and median prices by country,
+  operator, AC/DC, access and status.
 * **How it works**: a model card with test metrics, dataset hash and training
   commit, plus a plain statement of the model's limitations.
 
 | Endpoint | Purpose |
 | :--- | :--- |
-| `GET /api/options` | Categories known to the fitted encoder; numeric choices and defaults |
-| `POST /api/predict` | Validated station → estimate, similar-station range, comparison with the average |
+| `GET /api/options` | Categories known to the fitted encoder, operators and currency per country, numeric defaults |
+| `POST /api/predict` | Validated charger → estimate, local-currency estimate, comparable chargers' range, comparison with the median |
 | `GET /api/insights` | Training-split price summaries used by the Explore view |
 | `GET /api/model` | metrics.json, dataset MD5 and training row count |
 
@@ -307,10 +309,31 @@ is merged. It targeted `main`, which skipped the required integration route.
 Future feature/data PRs must target `dev`. The independent Drive pull/hash check
 remains pending; see REPORT.md for the current history and completion status.
 
+## Rebuilding the dataset from Open Charge Map
+
+The original 50,000-row dataset (MD5 `5ee5ca7671e292af3ace03eddfb8031d`) had a
+target that was independent of every feature, so no model could beat predicting
+the mean (R² -0.003). It was replaced at the same DVC path by real tariffs. The
+old version stays in the remote: check out an earlier pointer and run
+`uv run dvc checkout`.
+
+`scripts/build_ocm_dataset.py` rebuilds the CSV from the
+[ocm-export](https://github.com/openchargemap/ocm-export) repository (export of
+April 2026). It keeps only CC BY 4.0 records, takes the first per-kWh price from
+each charger's free-text cost and drops prices outside 0.05–1.50 USD/kWh.
+Session, per-minute and parking fees are not included.
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/openchargemap/ocm-export.git ../ocm-export
+git -C ../ocm-export sparse-checkout set --no-cone /data/referencedata.json /data/AT/ /data/AU/ /data/BE/ /data/CA/ /data/CH/ /data/DE/ /data/DK/ /data/ES/ /data/FI/ /data/FR/ /data/GB/ /data/IE/ /data/IT/ /data/NL/ /data/NO/ /data/NZ/ /data/PL/ /data/PT/ /data/SE/
+uv run python scripts/build_ocm_dataset.py ../ocm-export/data
+uv run dvc add data/raw/ev_charging_stations.csv
+```
+
 ## Complete setup using Faheem's DVC remote
 
-Run from the repository root. The original raw pointer and remote are preserved;
-there is no alternative download or replacement dataset in this pipeline.
+Run from the repository root. The raw pointer and Drive remote are unchanged;
+only the dataset version they point to was updated.
 
 ```powershell
 uv sync --locked

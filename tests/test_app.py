@@ -120,3 +120,29 @@ def test_insights_and_model_card(client):
     card = client.get("/api/model").json()
     assert set(card["metrics"]) >= {"rmse", "mae", "r2", "mean_baseline_rmse"}
     assert card["training_rows"] == 160
+
+
+def test_options_describe_each_operators_typical_charger(client):
+    typical = client.get("/api/options").json()["typical"]
+    entry = typical["Germany"]["Ionity"]
+    assert sum(entry["count"].values()) > 0
+    current = next(iter(entry["count"]))
+    assert set(entry[current]) == {
+        "usage_type",
+        "status",
+        "max_power_kw",
+        "number_of_points",
+        "year_listed",
+    }
+    station = {**STATION, "operator": "Ionity", "current": current, **entry[current]}
+    station["number_of_points"] = int(station["number_of_points"])
+    station["year_listed"] = int(station["year_listed"])
+    assert client.post("/api/predict", json=station).status_code == 200
+
+
+def test_model_serves_single_threaded_and_responses_are_compressed(client):
+    service = client.app.state.service
+    assert service.pipeline.steps[-1][1].n_jobs == 1
+    response = client.get("/api/options", headers={"Accept-Encoding": "gzip"})
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.headers["content-security-policy"]

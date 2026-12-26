@@ -123,8 +123,10 @@ uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 Then open http://127.0.0.1:8000. The app has three sections:
 
 * **Estimate**: describe a charger (country, operator, AC/DC, power, access) and
-  get its predicted price per kWh, also in local currency. The listed price range
-  of comparable real chargers and a charge-cost calculator are shown alongside.
+  get its predicted price per kWh, also in local currency. Choosing an operator
+  fills in its most common real charger (AC/DC, power, access, charge points,
+  year listed), which you can then change. The listed price range of comparable
+  real chargers and a charge-cost calculator are shown alongside.
 * **Explore prices**: the price distribution, and median prices by country,
   operator, AC/DC, access and status.
 * **How it works**: a model card with test metrics, dataset hash and training
@@ -132,12 +134,12 @@ Then open http://127.0.0.1:8000. The app has three sections:
 
 | Endpoint | Purpose |
 | :--- | :--- |
-| `GET /api/options` | Categories known to the fitted encoder, operators and currency per country, numeric defaults |
+| `GET /api/options` | Categories known to the fitted encoder, operators and currency per country, each operator's typical charger, numeric defaults |
 | `POST /api/predict` | Validated charger → estimate, local-currency estimate, comparable chargers' range, comparison with the median |
 | `GET /api/insights` | Training-split price summaries used by the Explore view |
 | `GET /api/model` | metrics.json, dataset MD5 and training row count |
 
-The API rejects unknown fields and out-of-range values. Every response carries a
+The API rejects unknown fields and out-of-range values. The model predicts single-threaded (faster for one charger at a time) and responses over 1 KB are gzip-compressed. Every response carries a
 strict Content-Security-Policy. Inputs are not stored. Set `EV_PARAMS` to point
 the app at another params file. `tests/test_app.py` exercises the API with a model
 trained on the synthetic CI fixture.

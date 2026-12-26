@@ -152,12 +152,47 @@
   const priceSpan = (low, high, format = price) =>
     format(low) === format(high) ? format(low) : `${format(low)} – ${format(high)}`;
 
+  // What this operator's real chargers in this country usually look like.
+  function typicalFor(station) {
+    return state.options.typical?.[station.country]?.[station.operator] || null;
+  }
+
+  // Fill power, access, status, charge points and year from the operator's
+  // most common real charger. Unless keepCurrent is set, also pick the
+  // charging type (AC or DC) that the operator runs most.
+  function applyTypical(station, { keepCurrent = false } = {}) {
+    const typical = typicalFor(station);
+    if (!typical) return;
+    const counts = typical.count || {};
+    if (!keepCurrent) {
+      const main = Object.keys(counts).filter((c) => c in POWER_CHOICES).sort((a, b) => counts[b] - counts[a])[0];
+      if (main) station.current = main;
+    }
+    const values = typical[station.current];
+    if (!values) return;
+    const known = state.options.categorical;
+    for (const field of ["usage_type", "status"]) {
+      if (values[field] && known[field].includes(values[field])) station[field] = values[field];
+    }
+    if (values.max_power_kw) station.max_power_kw = values.max_power_kw;
+    if (values.number_of_points) station.number_of_points = Math.round(values.number_of_points);
+    if (values.year_listed) station.year_listed = Math.round(values.year_listed);
+  }
+
+  function powerChoices() {
+    const s = state.station;
+    const list = [...POWER_CHOICES[s.current]];
+    if (!list.includes(s.max_power_kw)) list.push(s.max_power_kw);
+    return list.sort((a, b) => a - b);
+  }
+
   function placeIn(station, country) {
     const info = countryInfo(country);
     station.country = country;
     station.operator = (info.operators || [])[0] || station.operator;
     if (typeof info.latitude === "number") station.latitude = info.latitude;
     if (typeof info.longitude === "number") station.longitude = info.longitude;
+    applyTypical(station);
   }
 
   function defaults() {
@@ -191,7 +226,7 @@
 
   function buildPower() {
     const s = state.station;
-    radioGroup($("#max_power_kw"), POWER_CHOICES[s.current].map((value) => ({ value: String(value) })), String(s.max_power_kw), (value) => update("max_power_kw", Number(value)), (button, { value }) => {
+    radioGroup($("#max_power_kw"), powerChoices().map((value) => ({ value: String(value) })), String(s.max_power_kw), (value) => update("max_power_kw", Number(value)), (button, { value }) => {
       button.className = "chip";
       button.textContent = `${value} kW`;
     });
@@ -210,8 +245,9 @@
 
     radioGroup($("#current"), CURRENTS, s.current, (value) => {
       s.current = value;
-      s.max_power_kw = fitPower(value, s.max_power_kw);
-      buildPower();
+      if (typicalFor(s)?.[value]) applyTypical(s, { keepCurrent: true });
+      else s.max_power_kw = fitPower(value, s.max_power_kw);
+      syncDetails();
       scheduleEstimate();
     }, (button, { title, sub }) => {
       button.className = "choice";
@@ -225,6 +261,24 @@
     points.value = s.number_of_points;
     $("#latitude").value = s.latitude;
     $("#longitude").value = s.longitude;
+  }
+
+  // Push station values set in code (typical values) back into the controls.
+  function syncDetails() {
+    const s = state.station;
+    for (const id of ["usage_type", "status", "year_listed"]) $(`#${id}`).value = String(s[id]);
+    $("#number_of_points").value = s.number_of_points;
+    for (const button of $$("#current [role=radio]")) {
+      const selected = button.dataset.value === s.current;
+      button.setAttribute("aria-checked", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    buildPower();
+    const count = typicalFor(s)?.count?.[s.current];
+    const kind = s.current === "DC" ? "fast (DC)" : "standard (AC)";
+    $("#typical-note").textContent = count
+      ? `Filled in from the ${whole.format(count)} ${kind} ${count === 1 ? "charger" : "chargers"} ${s.operator} runs in ${s.country}. Change anything that differs.`
+      : "";
   }
 
   function range(min, max) {
@@ -242,12 +296,19 @@
     $("#country").addEventListener("change", (e) => {
       placeIn(state.station, e.target.value);
       buildOperators();
+      syncDetails();
       $("#latitude").value = state.station.latitude;
       $("#longitude").value = state.station.longitude;
       $$(".input").forEach((input) => input.removeAttribute("aria-invalid"));
       scheduleEstimate();
     });
-    for (const id of ["operator", "usage_type", "status"]) $(`#${id}`).addEventListener("change", (e) => update(id, e.target.value));
+    $("#operator").addEventListener("change", (e) => {
+      state.station.operator = e.target.value;
+      applyTypical(state.station);
+      syncDetails();
+      scheduleEstimate();
+    });
+    for (const id of ["usage_type", "status"]) $(`#${id}`).addEventListener("change", (e) => update(id, e.target.value));
     $("#year_listed").addEventListener("change", (e) => update("year_listed", Number(e.target.value)));
 
     const points = $("#number_of_points");
@@ -279,6 +340,7 @@
       event.preventDefault();
       state.station = defaults();
       buildForm();
+      syncDetails();
       $$(".input").forEach((input) => input.removeAttribute("aria-invalid"));
       estimate();
     });
@@ -288,7 +350,7 @@
   function scheduleEstimate() {
     clearTimeout(debounceTimer);
     $("#result").setAttribute("aria-busy", "true");
-    debounceTimer = setTimeout(estimate, 180);
+    debounceTimer = setTimeout(estimate, 120);
   }
 
   async function estimate() {
@@ -495,6 +557,7 @@
       Object.assign(state, { options, model, insights });
       state.station = defaults();
       buildForm();
+      syncDetails();
       renderModel();
       renderInsights();
       await estimate();

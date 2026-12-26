@@ -448,6 +448,15 @@ main { flex: 1; padding-top: 36px; padding-bottom: 64px; }
 .local:empty { display: none; }
 .hint-inline { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
 .hint-inline:empty { display: none; }
+.typical-note {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+.typical-note:empty { display: none; }
 .delta {
   display: inline-block;
   margin-top: 10px;

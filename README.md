@@ -56,6 +56,9 @@ The primary objective is that **every result is 100% reproducible by any team me
 ├── tests/                     # Automated unit and integration test suite
 │   ├── test_data.py
 │   └── test_train.py
+├── Dockerfile                 # Web app container; pulls DVC artifacts at build time
+├── render.yaml                # Render Blueprint for the hosted web app
+├── .dockerignore              # Allowlist of files sent to the Docker build
 ├── .gitignore                 # Excludes data, models, caches, and secrets
 ├── .pre-commit-config.yaml    # Pre-commit hooks for linting, security, and formatting
 ├── CONTRIBUTING.md            # Git branching rules, Conventional Commits, merge strategy
@@ -138,6 +141,43 @@ The API rejects unknown fields and out-of-range values. Every response carries a
 strict Content-Security-Policy. Inputs are not stored. Set `EV_PARAMS` to point
 the app at another params file. `tests/test_app.py` exercises the API with a model
 trained on the synthetic CI fixture.
+
+### 5. Deploying to Render
+The app ships as one Docker container (`Dockerfile`), described for Render by
+`render.yaml`. The model and processed data stay in DVC: the image build runs
+`dvc pull` with a Google service account, so no artifact is ever committed.
+The runtime image installs only the runtime dependencies; DVC, Jupyter and the
+test tooling live in the `dvc` and `dev` dependency groups.
+
+One-time setup:
+
+1. **Service account.** In Google Cloud, create a project, enable the
+   *Google Drive API*, create a service account and download a JSON key for it.
+   Keep the key outside this repository.
+2. **Share the DVC folder.** The Drive folder owner shares the remote folder
+   (`gdrive://15P-9kWt_zyalNFjY6WxZaM2S2kVc2COr`) with the service account's
+   e-mail address as **Viewer**.
+3. **Create the service.** In Render choose *New → Blueprint*, connect this
+   GitHub repository and apply `render.yaml`. It creates the free web service
+   `ev-charging-cost`, deployed from `main`, with `/api/health` as its health
+   check.
+4. **Add the key.** In the service's *Environment → Secret Files*, add a file
+   named exactly `gdrive_sa_json` containing the JSON key, then trigger
+   *Manual Deploy*. The Dockerfile mounts it only for the `dvc pull` step; it is
+   not copied into the image, and `.dockerignore` keeps it out of the build.
+
+Every merge to `main` then redeploys automatically. On the free plan the service
+sleeps after about 15 idle minutes, so the first request afterwards takes longer.
+
+Build and run the same image locally, using artifacts you already pulled:
+
+```bash
+docker build --build-arg ARTIFACTS=local -t ev-cost .
+docker run --rm -p 8000:8000 ev-cost
+```
+
+To test the DVC path locally instead, pass the key as a build secret:
+`docker build --secret id=gdrive_sa_json,src=/path/outside/repo/key.json -t ev-cost .`
 
 ---
 

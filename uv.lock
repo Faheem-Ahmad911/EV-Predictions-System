@@ -1033,14 +1033,12 @@ wheels = [
 name = "ev-predictions-system"
 version = "0.1.0"
 source = { virtual = "." }
+default-groups = ["dev", "dvc"]
 dependencies = [
-    { name = "dvc", extra = ["gdrive"] },
     { name = "fastapi" },
     { name = "joblib" },
     { name = "numpy" },
-    { name = "openpyxl" },
     { name = "pandas" },
-    { name = "pyopenssl" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
     { name = "uvicorn" },
@@ -1055,20 +1053,22 @@ dev = [
     { name = "matplotlib" },
     { name = "nbconvert" },
     { name = "nbstripout" },
+    { name = "openpyxl" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
 ]
+dvc = [
+    { name = "dvc", extra = ["gdrive"] },
+    { name = "pyopenssl" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "dvc", extras = ["gdrive"], specifier = ">=3.67.1" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "numpy", specifier = ">=2.5.3" },
-    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=3.0.6" },
-    { name = "pyopenssl", specifier = ">=25.3.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "uvicorn", specifier = ">=0.32" },
@@ -1083,9 +1083,14 @@ dev = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "nbconvert", specifier = ">=7.17.1" },
     { name = "nbstripout", specifier = ">=0.9.1" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pre-commit", specifier = ">=4.6.2" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.16.9" },
+]
+dvc = [
+    { name = "dvc", extras = ["gdrive"], specifier = ">=3.67.1" },
+    { name = "pyopenssl", specifier = ">=25.3.0" },
 ]
 
 [[package]]

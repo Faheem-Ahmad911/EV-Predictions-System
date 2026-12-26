@@ -1,0 +1,21 @@
+# Allowlist: send Docker only what the image needs. This also keeps out the
+# secret files Render copies into the build context root (gdrive_sa_json),
+# local DVC credentials (.dvc/config.local), .env files and the virtualenv.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!dvc.yaml
+!dvc.lock
+!metrics.json
+!.dvc/config
+!configs/params.yaml
+!app/
+!src/__init__.py
+!src/utils.py
+!src/validate.py
+# Used only by the local build (ARTIFACTS=local).
+!models/model.joblib
+!data/processed/train.csv
+!data/processed/test.csv
+**/__pycache__

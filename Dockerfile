@@ -22,7 +22,12 @@ ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/opt/dvc
 WORKDIR /src
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project --only-group dvc
+    uv sync --locked --no-install-project --only-group dvc \
+ # oauth2client signs service-account tokens with pyOpenSSL when it is
+ # importable, but pyOpenSSL >= 24.3 removed crypto.sign. Without it,
+ # oauth2client falls back to its pure-Python RSA signer. Only this
+ # throwaway stage is affected; your own OAuth dvc pull never signs anything.
+ && uv pip uninstall --python /opt/dvc/bin/python pyopenssl
 COPY .dvc/config .dvc/config
 COPY dvc.yaml dvc.lock ./
 COPY configs/params.yaml configs/params.yaml

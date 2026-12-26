@@ -63,6 +63,8 @@ COPY app/ app/
 COPY src/__init__.py src/utils.py src/validate.py src/
 COPY configs/params.yaml configs/params.yaml
 COPY metrics.json ./
+# The model card reads the dataset hash from the raw data's DVC pointer.
+COPY data/raw/ev_charging_stations.csv.dvc data/raw/
 COPY --from=artifacts /src/models/model.joblib models/model.joblib
 COPY --from=artifacts /src/data/processed/train.csv /src/data/processed/test.csv data/processed/
 

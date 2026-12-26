@@ -1,0 +1,15 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# One Docker web service runs the FastAPI API and serves the static frontend.
+services:
+  - type: web
+    name: ev-charging-cost
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    # Build secret: add a Secret File named gdrive_sa_json in the Render
+    # dashboard (Environment > Secret Files) holding the Google service-account
+    # key JSON. The Dockerfile mounts it only for the dvc pull step.
